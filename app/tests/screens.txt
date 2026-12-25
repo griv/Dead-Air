@@ -1,16 +1,131 @@
-# The manual's screenshots (template/docs/img): tools/build.py template --host, then
-#   template/build/host/template_host template/tests/screens.txt template/docs/img
+# Screenshots of every channel and each effect: tools/shots.sh writes them to build/shots.
+master 4096
 wait 900
-shot screen-ready.png
-key 7 down 90 50
-press FX
-turn K3 3
-wait 1400
-shot screen-playing.png
-release FX
-key 7 up
-tap OCT+
-wait 30
+shot boot.png
+wait 300
+shot ch01_text.png
+wait 2600
+shot ch01.png
 turn PRESET 1
-wait 30
-shot screen-settings.png
+wait 300
+shot ch02_text.png
+wait 2600
+shot ch02.png
+turn PRESET 1
+wait 300
+shot ch03_text.png
+wait 2600
+shot ch03.png
+turn PRESET 1
+wait 300
+shot ch04_text.png
+wait 2600
+shot ch04.png
+turn PRESET 1
+wait 300
+shot ch05_text.png
+wait 2600
+shot ch05.png
+turn PRESET 1
+wait 300
+shot ch06_text.png
+wait 2600
+shot ch06.png
+turn PRESET 1
+wait 300
+shot ch07_text.png
+wait 2600
+shot ch07.png
+turn PRESET 1
+wait 300
+shot ch08_text.png
+wait 2600
+shot ch08.png
+turn PRESET 1
+wait 300
+shot ch09_text.png
+wait 2600
+shot ch09.png
+turn PRESET 1
+wait 300
+shot ch10_text.png
+wait 2600
+shot ch10.png
+turn PRESET 1
+wait 300
+shot ch11_text.png
+wait 2600
+shot ch11.png
+turn PRESET 1
+wait 300
+shot ch12_text.png
+wait 2600
+shot ch12.png
+# back to TESTCARD (3) for the effects
+turn PRESET -9
+wait 2800
+expect chan 3
+turn K1 2
+wait 100
+shot knob.png
+wait 2500
+turn SELECT 20
+wait 100
+shot tune_off.png
+turn SELECT -20
+wait 2500
+key 2 down 90
+key 9 down 120
+key 20 down 70
+wait 600
+shot keys.png
+key 2 up
+key 9 up
+key 20 up
+wait 800
+press GLO
+wait 450
+shot invert.png
+release GLO
+wait 800
+press ENV
+wait 500
+shot slip.png
+release ENV
+wait 800
+press EDIT
+wait 300
+shot crush.png
+release EDIT
+wait 500
+press FX
+wait 300
+shot stutter.png
+release FX
+wait 500
+turn K3 60
+wait 2500
+shot feedback.png
+turn K3 -60
+wait 500
+tap REC
+wait 250
+shot degauss.png
+wait 2500
+tap PLAY
+wait 250
+shot power_a.png
+wait 220
+shot power_b.png
+wait 1500
+shot power_off.png
+tap PLAY
+wait 250
+shot power_on.png
+wait 1500
+tap HOME
+wait 50
+turn K2 2
+wait 300
+shot home.png
+tap HOME

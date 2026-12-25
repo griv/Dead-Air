@@ -3,9 +3,9 @@
  * scope. */
 #include "fastmath.h"
 #include "dsp/engine.h"
+#include "video/video.h"
 
 /* ------------------------------------------------------------ channels --- */
-enum { P_NONE, P_TESTCARD, P_BARS, P_DATA, P_SCOPE, P_EYE, P_TRACKS, NPIC };
 #define NCH 12
 enum { K_SNOW, K_FIELD, K_FEEDBACK, K_WASH, K_COLOUR, K_CRACKLE, K_DRIFT, K_GLITCH, NKNOB };
 
@@ -181,6 +181,8 @@ static struct {
     uint32_t deg_t;                      /* REC lit for a moment */
     uint32_t rng;
     uint32_t frame;
+    uint32_t home_t, diag_until, diag_shown;   /* HOME held: the load readout */
+    uint32_t fps_t, fps_n, fps;
 } ui;
 
 static void text_cpy(char *d, const char *s, uint32_t max)
@@ -189,6 +191,14 @@ static void text_cpy(char *d, const char *s, uint32_t max)
     for (i = 0; i + 1u < max && s && s[i]; i++)
         d[i] = s[i];
     d[i] = 0;
+}
+
+static uint32_t text_len(const char *s)
+{
+    uint32_t n = 0;
+    while (s[n])
+        n++;
+    return n;
 }
 
 static void int_text(int32_t v, char *b, int sign, int pad2)
@@ -447,10 +457,7 @@ static void input(void)
             ui.scan_next = now + 4000u;
             break;
         case B_HOME:
-            set.home = (uint8_t)!set.home;
-            set_dirty = 1;
-            if (!set.home)
-                show("TEXT", "ON", -1);
+            ui.home_t = now | 1u;        /* acts on release (a hold shows the load) */
             break;
         case B_REC:
             eng_ctl.degauss_seq++;
@@ -480,6 +487,21 @@ static void input(void)
             break;
         default:
             break;
+        }
+    }
+    if (ui.home_t) {                     /* HOME: a tap hides the text; held 0.8 s, the load for 6 s */
+        if (btn >> B_HOME & 1u) {
+            if (now - ui.home_t >= 800u) {
+                ui.home_t = 0;
+                ui.diag_until = now + 6000u;
+                ui.diag_shown = 0;
+            }
+        } else {
+            ui.home_t = 0;
+            set.home = (uint8_t)!set.home;
+            set_dirty = 1;
+            if (!set.home)
+                show("TEXT", "ON", -1);
         }
     }
     if (ui.save_t) {
@@ -555,22 +577,64 @@ static void lights(void)
 }
 
 /* ---------------------------------------------------------------- screen --- */
-/* (step 2: a plain screen; the picture comes with video/) */
+/* The picture shares the sound's state (eng_vis): its level tears the lines, the held keys add interference, a
+ * glitch breaks the picture as it breaks the sound. Drawn in ten strips of 24 rows into the two halves of the
+ * canvas: one strip is drawn while the last goes out, and the controls are read between them. */
+#define STRIP 24u
+static uint32_t frame_t;
+
 static void draw(void)
 {
-    uint32_t now = plat_ms();
-    cv_begin(240, 48, C_BLACK);
-    if (!set.home && ui.text_t && now - ui.text_t < 2000u) {
-        cv_text(10, 6, &FONT_B, ui.title, C_WHITE);
-        cv_text(10, 26, &FONT_B, ui.value, C_GRAY);
+    vid_in_t in;
+    uint32_t i, now = plat_ms(), age = now - ui.text_t;
+    const chan_t *c = cur();
+    in.ms = now;
+    in.pic = PRESETS[set.chan % NCH].pic;
+    in.pic_seed = set.chan;
+    in.clarity = eng_vis.clarity;
+    in.snow = (float)c->knob[K_SNOW] * 0.01f;
+    in.static_lvl = eng_vis.static_lvl;
+    in.feedback = (float)c->knob[K_FEEDBACK] * 0.01f;
+    in.fb_energy = eng_vis.fb_energy;
+    in.level = fm_minf(1.0f, eng_vis.level * 2.5f);
+    in.scope = eng_vis.scope;
+    in.scope_n = ENG_SCOPE;
+    in.glitch = eng_vis.glitch;
+    in.glitch_seq = eng_vis.glitch_seq;
+    in.glitch_amt = eng_vis.glitch_amt;
+    in.invert = eng_ctl.hold_invert ? 1.0f : 0.0f;
+    in.slip = eng_ctl.hold_slip ? 1.0f : eng_vis.glitch == GL_SLIP ? 0.35f : 0.0f;
+    in.power = eng_vis.power;
+    in.degauss = eng_vis.degauss;
+    in.burst = eng_vis.burst;
+    in.wash = eng_vis.wash_energy;
+    in.het = eng_vis.het;
+    in.bits = eng_vis.bits;
+    for (i = 0; i < VID_NBARS; i++) {
+        in.bar_lvl[i] = eng_vis.vlev[i];
+        in.bar_hz[i] = eng_ctl.v[i].hz;
     }
-    cv_blit(0, 96);
+    in.title = ui.title;
+    in.value = ui.value;
+    in.bar = ui.bar;
+    in.tune = c->tune;
+    in.text_alpha = set.home || !ui.text_t || !ui.power ? 0.0f
+                    : age < 1600u ? 1.0f : age < 2200u ? (float)(2200u - age) * (1.0f / 600.0f) : 0.0f;
+    if (ui.text_t && age >= 2200u)
+        ui.text_t = 0;
+    vid_frame(&in);
+    for (i = 0; i < 240u / STRIP; i++) {
+        uint16_t *buf = cv_px + (i & 1u) * 240u * STRIP;   /* (the other half may still be going out) */
+        vid_rows(buf, i * STRIP, STRIP);
+        lcd_blit(0, i * STRIP, 240, STRIP, buf);
+        input();
+    }
 }
 
 void app_ui_init(void)
 {
-    palette_set(4);                      /* MONO: black, white and grey only */
     touch_on(1);
+    vid_init();
     lcd_fill(0, 0, 240, 240, C_BLACK);
     ui.rng = 0x1234567u;
     show_channel();
@@ -578,11 +642,35 @@ void app_ui_init(void)
 
 void app_frame(void)
 {
+    uint32_t now = plat_ms();
     input();
-    ann_tick(plat_ms());
+    ann_tick(now);
     lights();
-    draw();
-    ui.frame++;
+    if (ui.diag_until && (int32_t)(ui.diag_until - now) > 0 && now - ui.diag_shown >= 500u) {
+        char a[24] = "CPU ", b[24] = "FPS ", t[12];   /* the render's load now and at its peak, dropouts, pictures */
+        ui.diag_shown = now;
+        int_text((int32_t)plat_cpu_pct(), t, 0, 0);
+        text_cpy(a + 4, t, 8);
+        text_cpy(a + 4 + text_len(t), "% XR ", 6);
+        int_text((int32_t)plat_xruns(), t, 0, 0);
+        text_cpy(a + text_len(a), t, 8);
+        int_text((int32_t)ui.fps, t, 0, 0);
+        text_cpy(b + 4, t, 8);
+        show(a, b, (int32_t)clamp((int32_t)plat_cpu_pct(), 0, 100));
+        set.home = 0;
+    } else if (ui.diag_until && (int32_t)(ui.diag_until - now) <= 0)
+        ui.diag_until = 0;
+    if (now - frame_t >= 30u) {          /* about 30 pictures a second (the frames come 16 ms apart); input every pass between */
+        frame_t = now;
+        draw();
+        ui.frame++;
+        ui.fps_n++;
+        if (now - ui.fps_t >= 1000u) {
+            ui.fps = ui.fps_n * 1000u / (now - ui.fps_t);
+            ui.fps_t = now;
+            ui.fps_n = 0;
+        }
+    }
 }
 
 #ifdef PLAT_HOST

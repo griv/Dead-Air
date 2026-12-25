@@ -3,8 +3,9 @@ name = "DEADAIR"               # APP_NAME is in app.h; this names the build's fi
 id_prefix = "FM-1_73"          # package identity: dev FM-1_7300, releases FM-1_73XXYYZZ
 usb_manufacturer = "DEAD AIR"
 usb_product = "DEAD AIR FM-1"
-o2 = ["dsp/engine.c"]          # the sound engine, compiled at -O2
+o2 = ["dsp/engine.c", "video/video.c"]   # the sound engine and the picture, compiled at -O2
 words = "words.tsv"
+emu = ["midi"]                 # the browser emulator: Web MIDI in and out
 ble = false                    # no Bluetooth (and no WiFi): the radio stays off
 # USB audio in (recording the FM-1 over the cable) is on by default
 # the site (tools/make_site.py)
