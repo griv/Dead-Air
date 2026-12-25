@@ -48,13 +48,13 @@ so you can record the FM-1 over the cable.
 | 2 | MAINS | MAINS | oscilloscope |
 | 3 | TESTCARD | CARRIER | test card |
 | 4 | ROUTER | PACKET | data blocks |
-| 5 | HOWL | CARRIER, feedback near full | X-Y scope (the stereo's figures) |
+| 5 | HOWL | CARRIER, feedback near full | horizon: a bright edge and its fading echoes; keys add edges, FEEDBACK lengthens the trail |
 | 6 | AURORA | AIR, a long wash | bars |
 | 7 | FRIDGE | WHINE | bars (reversed) |
 | 8 | SUBSTATION | WIRE, heavy crackle | oscilloscope |
-| 9 | LIFT | WHINE | waterfall (the sound's spectrum, falling) |
-| 10 | LAST TRAIN | WIRE | zone plate |
-| 11 | PHONE | PACKET, at GSM's 217 Hz | radar (echoes come and go with the packets) |
+| 9 | LIFT | WHINE | dune: shimmering tilted lines; the sound bends them, keys tighten them |
+| 10 | LAST TRAIN | WIRE | coast: dashes in crossing streaks under a light sky; the sound thickens them |
+| 11 | PHONE | PACKET, at GSM's 217 Hz | night: the coast in negative, its dashes from the packets |
 | 12 | CLOSEDOWN | CARRIER | test card |
 
 **Emitters:**
@@ -69,6 +69,7 @@ so you can record the FM-1 over the cable.
 ## The screen
 
 Black, white and grey only. Full-screen static with scanlines and a slow rolling hum bar. A 120 × 120 brightness
-buffer is fed back slightly zoomed and rotated, more with FEEDBACK. The screen never flashes fully more than three
+buffer is fed back slightly zoomed and rotated, more with FEEDBACK. Channels 5, 9, 10 and 11 use line feedback instead, after griv's own analogue video feedback clips: the picture
+slips down a line each pass and fades, at the screen's full 240 rows, clean and nearly snow-free. The screen never flashes fully more than three
 times a second: whole-picture brightness changes are slewed, the negative fades in and out, and dropouts black out
 bands, never the whole screen.

@@ -1,0 +1,47 @@
+# The analogue pictures (5 HORIZON, 9 DUNE, 10 COAST, 11 NIGHT): left alone, then with keys held
+master 4096
+wait 3400
+turn PRESET 4
+wait 6000
+expect chan 5
+shot a05.png
+key 4 down 100
+key 16 down 120
+wait 1800
+shot a05_keys.png
+key 4 up
+key 16 up
+wait 200
+turn PRESET 4
+wait 6000
+expect chan 9
+shot a09.png
+key 4 down 100
+key 16 down 120
+wait 1800
+shot a09_keys.png
+key 4 up
+key 16 up
+wait 200
+turn PRESET 1
+wait 6000
+expect chan 10
+shot a10.png
+key 4 down 100
+key 16 down 120
+wait 1800
+shot a10_keys.png
+key 4 up
+key 16 up
+wait 200
+turn PRESET 1
+wait 6000
+expect chan 11
+shot a11.png
+key 4 down 100
+key 16 down 120
+wait 1800
+shot a11_keys.png
+key 4 up
+key 16 up
+wait 200

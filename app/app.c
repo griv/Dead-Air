@@ -28,13 +28,13 @@ static const preset_t PRESETS[NCH] = {
     {"MAINS",      P_SCOPE,    {EM_MAINS,   0,  1000, {25, 75, 15, 30, 40, 30, 15,  8}}},
     {"TESTCARD",   P_TESTCARD, {EM_CARRIER, 0,  5000, {30, 55, 10, 40, 60, 10, 10,  5}}},
     {"ROUTER",     P_DATA,     {EM_PACKET,  0,  8800, {20, 65, 20, 30, 70, 15, 20, 35}}},
-    {"HOWL",       P_XY,        {EM_CARRIER, 0,  2200, {30, 45, 88, 60, 50, 20, 35, 15}}},
+    {"HOWL",       P_HORIZON,   {EM_CARRIER, 0,  2200, {30, 45, 88, 60, 50, 20, 35, 15}}},
     {"AURORA",     P_BARS,     {EM_AIR,     0,  1960, {45, 60, 35, 85, 30,  5, 60,  5}}},
     {"FRIDGE",     P_BARS,     {EM_WHINE,   0,  1200, {15, 60, 10, 25, 35, 10, 25,  5}}},
     {"SUBSTATION", P_SCOPE,    {EM_WIRE,    0,  1000, {30, 80, 30, 45, 45, 55, 20, 15}}},
-    {"LIFT",       P_WATERFALL, {EM_WHINE,   0,  3300, {25, 55, 25, 50, 50, 20, 40, 20}}},
-    {"LAST TRAIN", P_ZONE,      {EM_WIRE,    0,   734, {35, 70, 40, 70, 35, 35, 45, 12}}},
-    {"PHONE",      P_RADAR,     {EM_PACKET,  0,  2170, {25, 70, 15, 35, 60, 20, 15, 25}}},
+    {"LIFT",       P_DUNE,      {EM_WHINE,   0,  3300, {25, 55, 25, 50, 50, 20, 40, 20}}},
+    {"LAST TRAIN", P_COAST,     {EM_WIRE,    0,   734, {35, 70, 40, 70, 35, 35, 45, 12}}},
+    {"PHONE",      P_NIGHT,     {EM_PACKET,  0,  2170, {25, 70, 15, 35, 60, 20, 15, 25}}},
     {"CLOSEDOWN",  P_TESTCARD, {EM_CARRIER, 0, 10000, {50, 45, 20, 75, 45, 15, 25, 10}}},
 };
 static const char *const EMIT_NAME[NEM] = {"MAINS", "WHINE", "PACKET", "WIRE", "AIR", "CARRIER"};
@@ -598,11 +598,7 @@ static void draw(void)
     in.fb_energy = eng_vis.fb_energy;
     in.level = fm_minf(1.0f, eng_vis.level * 2.5f);
     in.scope = eng_vis.scope;
-    in.scope_s = eng_vis.scope_s;
     in.scope_n = ENG_SCOPE;
-    in.hist = eng_vis.hist;
-    in.hist_n = ENG_HIST;
-    in.hist_w = eng_vis.hist_w;
     in.glitch = eng_vis.glitch;
     in.glitch_seq = eng_vis.glitch_seq;
     in.glitch_amt = eng_vis.glitch_amt;

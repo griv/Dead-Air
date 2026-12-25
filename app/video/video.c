@@ -35,7 +35,7 @@ static struct {
     uint8_t cols_id, crush, mirror, text_rows[TROWS];
     int32_t grain;                       /* fine snow, Q8 */
     float inv, roll, hum, dmean, fmean;
-    uint32_t pic_built, mean, sum, sum_n;
+    uint32_t pic_built, mean, sum, sum_n, line_mode, line_was;
     uint32_t gseq, stut_tick;
     int32_t stut_dx;
     int32_t g0, gh, drop_y[3], drop_h[3], tear_y, tear_h, tear_dx;
@@ -188,162 +188,149 @@ static void pic_scope(const volatile float *s, uint32_t n)
     }
 }
 
-/* X-Y: the sound's side across, its middle up: a mono signal is a line, the feedback's crossed delays draw figures */
-static void pic_xy(const volatile float *m, const volatile float *sd, uint32_t n)
+/* ------------------------------------------------------- line feedback --- */
+/* The analogue pictures, after griv's own clips of analogue video feedback (ref/: horizon, dune, coast): nearly all
+ * of their structure runs across the screen (measured: brightness varies 3 to 7 times more down than across), in fine
+ * lines, few greys, slow drift. They are worked out at the screen's full 240 rows (single lines matter) by 120
+ * across, in the field's two halves taken as one buffer, each row from the row above it last frame: a camera on its
+ * own monitor, the picture slipping down a line a pass and fading. */
+#define LH 240u
+static float ljit[LH];                                 /* each row's own gain: the fine lines' texture */
+
+static void line_jitter(uint32_t t)
 {
-    uint32_t x, y, i;
-    float pk = 0.12f, k;
-    int32_t px = 60, py = 60;
-    for (y = 0; y < VH; y++)
-        for (x = 0; x < VW; x++) {
-            int32_t dx = (int32_t)x - 60, dy = (int32_t)y - 60, r2 = dx * dx + dy * dy, v = 10;
-            if (r2 > 52 * 52 && r2 < 54 * 54)
-                v = 60;
-            if ((dx == 0 || dy == 0) && r2 < 52 * 52)
-                v = 34;
-            pic[y * VW + x] = (uint8_t)v;
-        }
-    for (i = 0; i < n; i++)
-        pk = fm_maxf(pk, fm_maxf(fm_fabsf(m[i]), fm_fabsf(sd[i]) * 1.5f));
-    k = 46.0f / pk;
-    for (i = 0; i < n; i++) {                          /* the trace, joined up */
-        uint32_t i1 = i + 1u < n ? i + 1u : i;
-        int32_t qx = 60 + (int32_t)((sd[i] + sd[i1]) * 0.5f * k * 1.5f), qy = 60 - (int32_t)((m[i] + m[i1]) * 0.5f * k), j, steps;
-        qx = qx < 1 ? 1 : qx > 118 ? 118 : qx;
-        qy = qy < 1 ? 1 : qy > 118 ? 118 : qy;
-        steps = (qx > px ? qx - px : px - qx) + (qy > py ? qy - py : py - qy) + 1;
-        if (!i)
-            steps = 1;
-        for (j = 0; j < steps; j++) {
-            int32_t ax = i ? px + (qx - px) * j / steps : qx, ay = i ? py + (qy - py) * j / steps : qy;
-            pic[(uint32_t)ay * VW + (uint32_t)ax] = 255;
-            pic[(uint32_t)ay * VW + (uint32_t)ax + 1u] = 255;           /* (two wide: it survives the feedback) */
-            pic[(uint32_t)(ay + 1) * VW + (uint32_t)ax] = 200;
-        }
-        px = qx;
-        py = qy;
+    uint32_t y;
+    for (y = 0; y < LH; y++) {
+        float target = (float)((int32_t)(hash32(y * 2654435761u + (t / 1500u) * 97u + y) & 255u) - 128) * (1.0f / 128.0f);
+        ljit[y] += (target - ljit[y]) * 0.02f;
     }
 }
 
-/* the waterfall: a receiver's spectrum, the newest at the top, falling (60 bands, 80 Hz .. 10 kHz, Goertzel) */
-static void pic_waterfall(const volatile float *h, uint32_t n, uint32_t w, int fresh)
+/* horizon: dark above, a bright edge a third down, its echoes fading below; held keys put more edges in */
+static void line_horizon(uint8_t *ab, const vid_in_t *in, uint32_t t)
 {
-    uint32_t x, y, b;
-    static float coef[60], mag[60], win[512] PLAT_POOL;
-    static int ready;
-    float pk = 1e-6f;
-    if (n > 512u)
-        n = 512u;
-    if (!ready) {
-        for (x = 0; x < n; x++)
-            win[x] = 0.5f - 0.5f * fm_cosf(FM_TWO_PI * (float)x / (float)n);
-        for (b = 0; b < 60u; b++) {
-            float f = 80.0f * fm_exp2f((float)b * (6.966f / 59.0f));   /* 80 Hz .. 10 kHz, by octaves */
-            coef[b] = 2.0f * fm_cosf(FM_TWO_PI * f / 22050.0f);
-        }
-        ready = 1;
-    }
-    if (fresh)
-        for (x = 0; x < VW * VH; x++)
-            pic[x] = 8;
-    for (y = VH - 1u; y > 0u; y--)                     /* everything falls a row */
-        for (x = 0; x < VW; x++)
-            pic[y * VW + x] = pic[(y - 1u) * VW + x];
-    for (b = 0; b < 60u; b++) {
-        float s1 = 0.0f, s2 = 0.0f, c = coef[b];
-        uint32_t i;
-        for (i = 0; i < n; i++) {
-            float s0 = h[(w + i) & (n - 1u)] * win[i] + c * s1 - s2;
-            s2 = s1;
-            s1 = s0;
-        }
-        mag[b] = s1 * s1 + s2 * s2 - c * s1 * s2;
-        pk = fm_maxf(pk, mag[b]);
-    }
-    for (b = 0; b < 60u; b++) {                        /* 36 dB of range under the loudest band, the top end stretched */
-        float db = 10.0f * fm_log2f(mag[b] / pk + 1e-9f) * 0.30103f, u = fm_clampf(1.0f + db * (1.0f / 36.0f), 0.0f, 1.0f);
-        int32_t v = (int32_t)(255.0f * u * u);
-        pic[b * 2u] = pic[b * 2u + 1u] = (uint8_t)v;
-    }
-    for (x = 0; x < VW; x += 20u)                      /* (a faint scale) */
-        pic[x] = (uint8_t)(pic[x] | 70u);
-}
-
-/* a zone plate: rings that tighten outwards, slowly breathing; the screen's own pixels alias it into moire */
-static void pic_zone(uint32_t t)
-{
-    uint32_t x, y;
-    float k = 0.0011f + 0.0007f * fm_sin_turns((float)t * 0.00004f), ph = (float)t * 0.00025f;
-    float cx = 60.0f + 8.0f * fm_sin_turns((float)t * 0.000031f), cy = 60.0f + 6.0f * fm_sin_turns((float)t * 0.000023f + 0.25f);
-    for (y = 0; y < VH; y++) {
-        float dy = (float)y - cy;
-        for (x = 0; x < VW; x++) {
-            float dx = (float)x - cx;
-            pic[y * VW + x] = (uint8_t)(128 + (int32_t)(118.0f * fm_sin_turns(k * (dx * dx + dy * dy) - ph)));
-        }
-    }
-}
-
-static inline float atan2_turns(float y, float x)      /* atan2 in turns, -0.5 .. 0.5 (about 0.001 turn) */
-{
-    float ax = fm_fabsf(x), ay = fm_fabsf(y), mx = fm_maxf(ax, ay), a, s, r;
-    if (mx < 1e-9f)
-        return 0.0f;
-    a = fm_minf(ax, ay) / mx;
-    s = a * a;
-    r = ((-0.0464964749f * s + 0.15931422f) * s - 0.327622764f) * s * a + a;
-    if (ay > ax)
-        r = 1.57079637f - r;
-    if (x < 0.0f)
-        r = 3.14159265f - r;
-    if (y < 0.0f)
-        r = -r;
-    return r * (1.0f / FM_TWO_PI);
-}
-
-/* radar: a sweep with its afterglow, rings, and echoes that come and go with the packets on the air */
-static void pic_radar(uint32_t t, uint32_t bits, float level, uint32_t seed)
-{
-    uint32_t x, y, i;
-    float sweep = (float)(t % 3200u) * (1.0f / 3200.0f) - 0.5f, ta[12], tr[12];
-    for (i = 0; i < 12u; i++) {                        /* the targets: fixed for the channel, drifting a little */
-        uint32_t hh = hash32(seed * 977u + i * 7919u);
-        ta[i] = (float)(hh & 1023u) * (1.0f / 1024.0f) - 0.5f + (float)t * 0.0000012f * (float)((int32_t)(hh >> 28) - 8);
-        ta[i] -= fm_floorf(ta[i] + 0.5f);
-        tr[i] = (bits >> i & 1u) ? 10.0f + (float)((hh >> 10) % 44u) : -100.0f;
-    }
-    for (y = 0; y < VH; y++)
-        for (x = 0; x < VW; x++) {
-            float dx = (float)x - 59.5f, dy = (float)y - 59.5f, r2 = dx * dx + dy * dy, ang, d, r;
-            int32_t v = 6;
-            if (r2 > 55.5f * 55.5f) {
-                pic[y * VW + x] = (uint8_t)(r2 < 57.0f * 57.0f ? 70 : 4);
-                continue;
+    float e = 80.0f + 6.0f * fm_sin_turns((float)t * 0.00005f) + 2.5f * fm_sin_turns((float)t * 0.00021f) +
+              in->degauss * 14.0f * fm_sin_turns((float)t * 0.004f), bright = 200.0f + 50.0f * in->level;
+    float decay = fm_minf(0.996f, 0.976f + 0.015f * in->feedback + 0.003f * in->fb_energy);   /* (horizon's clip: 0.989 a row) */
+    int32_t ei = (int32_t)e, y, x, k;
+    int32_t extra[VID_NBARS];
+    for (k = 0; k < VID_NBARS; k++)                    /* the keys' edges, lower for lower notes */
+        extra[k] = in->bar_lvl[k] > 0.05f ? ei + 14 + (int32_t)fm_clampf(150.0f - 40.0f * fm_log2f(in->bar_hz[k] * 0.01f + 1e-3f), 4.0f, 140.0f) : -1;
+    for (y = (int32_t)LH - 1; y >= 0; y--) {
+        uint8_t *row = ab + (uint32_t)y * VW;
+        const uint8_t *up = y ? row - VW : row;
+        float g = decay * (1.0f + 0.045f * ljit[y]);
+        for (x = 0; x < (int32_t)VW; x++) {
+            float shade = 1.0f - 0.09f * (((float)x - 60.0f) * (1.0f / 60.0f)) * (((float)x - 60.0f) * (1.0f / 60.0f)), v;
+            if (y < ei - 34)
+                v = 1.0f;
+            else if (y < ei)                           /* a faint glow above the edge */
+                v = bright * 0.3f * fm_exp2f((float)(y - ei) * 0.16f) * shade;
+            else if (y <= ei + 1)
+                v = bright * shade;
+            else {
+                v = (float)up[x] * g;
+                for (k = 0; k < VID_NBARS; k++)
+                    if (extra[k] >= 0 && (y == extra[k] || y == extra[k] + 1))
+                        v = fm_maxf(v, bright * (0.35f + 0.5f * in->bar_lvl[k]) * shade);
             }
-            ang = atan2_turns(dy, dx);
-            d = sweep - ang;                           /* how long ago the sweep passed, in turns */
-            d -= fm_floorf(d);
-            {
-                float g = 1.0f - d;
-                g *= g;
-                g *= g;
-                v += (int32_t)(200.0f * g * g);
-            }
-            r = fm_sqrtf(r2);
-            if (fm_fabsf(r - 14.0f) < 0.5f || fm_fabsf(r - 28.0f) < 0.5f || fm_fabsf(r - 42.0f) < 0.5f ||
-                fm_fabsf(dx) < 0.5f || fm_fabsf(dy) < 0.5f)
-                v += 60;
-            if (r < 9.0f * level + 2.0f && (hash32(x * 131u + y * 977u + t / 40u) & 3u) == 0u)
-                v += 90;                               /* clutter near the middle, with the sound */
-            for (i = 0; i < 12u; i++)
-                if (fm_fabsf(r - tr[i]) < 1.6f) {      /* (the ring first: cheap) */
-                    float da = ang - ta[i];
-                    da -= fm_floorf(da + 0.5f);
-                    if (fm_fabsf(da) * r < 1.6f)
-                        v += (int32_t)(240.0f * (1.0f - d));
-                }
-            pic[y * VW + x] = (uint8_t)clamp255(v);
+            row[x] = (uint8_t)clamp255((int32_t)v);
         }
+    }
+}
+
+/* dune: white above, then a ramp of fine, slightly tilted lines that shimmer, deeper and darker down the screen */
+static void line_dune(uint8_t *ab, const vid_in_t *in, uint32_t t)
+{
+    float e = 62.0f + 4.0f * fm_sin_turns((float)t * 0.00004f), slope = 0.012f + 0.03f * in->level, k = 0.19f, top = 0.0f;
+    uint32_t y, x, i;
+    for (i = 0; i < VID_NBARS; i++)                    /* the highest key held tightens the lines */
+        if (in->bar_lvl[i] > top) {
+            top = in->bar_lvl[i];
+            k = 0.19f + 0.07f * fm_clampf(fm_log2f(in->bar_hz[i] * (1.0f / 110.0f) + 1e-3f), 0.0f, 3.0f) * top;
+        }
+    static float wv[VW];
+    for (x = 0; x < VW; x++)                           /* the shimmer, by column: once a frame */
+        wv[x] = slope * ((float)x - 60.0f) + 0.35f * fm_sin_turns((float)x * 0.012f + (float)t * 0.0009f) +
+                0.12f * fm_sin_turns((float)x * 0.031f - (float)t * 0.0017f);
+    for (y = 0; y < LH; y++) {
+        uint8_t *row = ab + y * VW;
+        float d = ((float)y - e) * (1.0f / (226.0f - e)), env = 252.0f - 175.0f * fm_clampf(d, 0.0f, 1.0f);
+        float amt = 0.15f + 0.72f * fm_clampf(d, 0.0f, 1.0f);
+        for (x = 0; x < VW; x++) {
+            float v;
+            if (y < 10u || y >= 228u)
+                v = 3.0f;                              /* (the blanking at top and bottom) */
+            else if ((float)y < e)
+                v = 249.0f;
+            else {
+                float ph = ((float)y - e) * k + wv[x] + 0.5f * ljit[y];
+                float c = fm_clampf((fm_sin_turns(ph) - 0.35f) * 1.9f, 0.0f, 1.0f);   /* (thin bright lines) */
+                v = env * (1.0f - amt * (1.0f - c));
+                v = 0.65f * v + 0.35f * (float)row[x];  /* (a little persistence: the shimmer is smooth) */
+            }
+            row[x] = (uint8_t)clamp255((int32_t)v);
+        }
+    }
+}
+
+/* coast (and night: the same in negative, its dashes from the packets on the air): a flat light field, and under the
+ * horizon a band of dark dashes in two greys, swept by diagonal streaks that cross in V shapes, fading back to light */
+static void line_coast(uint8_t *ab, const vid_in_t *in, uint32_t t, int night)
+{
+    float h = 106.0f + 4.0f * fm_sin_turns((float)t * 0.00007f), f = 1.0f / 38.0f, top = 0.0f;
+    float dens0 = 0.55f + 0.7f * in->level;
+    uint32_t y, x, i, bits = in->bits;
+    for (i = 0; i < VID_NBARS; i++)                    /* a key held: the streaks closer together */
+        if (in->bar_lvl[i] > top) {
+            top = in->bar_lvl[i];
+            f = (1.0f / 38.0f) * (1.0f + 0.6f * fm_clampf(fm_log2f(in->bar_hz[i] * (1.0f / 110.0f) + 1e-3f), 0.0f, 3.0f) * top);
+        }
+    if (night) {
+        uint32_t c = bits & 0xFFFFu, pop = 0;
+        while (c) {
+            pop += c & 1u;
+            c >>= 1;
+        }
+        dens0 *= 0.45f + (float)pop * (1.0f / 14.0f);
+    }
+    static float cs1[VW], cc1[VW], cs2[VW], cc2[VW];
+    for (x = 0; x < VW; x++) {                         /* the streaks' columns: sin(a + b) = sin a cos b + cos a sin b */
+        float a1 = (float)x * f - (float)t * 0.00010f, a2 = (float)x * f + (float)t * 0.00013f;
+        cs1[x] = fm_sin_turns(a1);
+        cc1[x] = fm_sin_turns(a1 + 0.25f);
+        cs2[x] = fm_sin_turns(a2);
+        cc2[x] = fm_sin_turns(a2 + 0.25f);
+    }
+    for (y = 0; y < LH; y++) {
+        uint8_t *row = ab + y * VW;
+        float d = (float)y - h, dens = d < 0.0f ? 0.0f : fm_exp2f(-d * (1.0f / 30.0f)) * dens0;
+        float rs = fm_sin_turns(d * (1.0f / 14.0f)), rc = fm_sin_turns(d * (1.0f / 14.0f) + 0.25f);
+        uint32_t seg = 3u + hash32(y * 7919u) % 13u, off = hash32(y * 104729u) % 64u;
+        uint32_t slow = (t + (hash32(y + 77u) & 1023u)) / 380u;
+        for (x = 0; x < VW; x++) {
+            float v = 236.0f;
+            if (y < 2u || y >= 236u)
+                v = 8.0f;
+            else if (d >= 0.0f && d < 2.0f)
+                v = 160.0f;                            /* the horizon itself */
+            else if (dens > 0.004f) {
+                float m1 = 0.5f + 0.5f * (cs1[x] * rc + cc1[x] * rs);
+                float m2 = 0.5f + 0.5f * (cs2[x] * rc - cc2[x] * rs);
+                float m = fm_maxf(m1, m2), n;
+                uint32_t sid = (x + off) / seg, hv = hash32(y * 131u + sid * 2246822519u + slow * 3266489917u);
+                if (night)
+                    hv ^= (bits >> (sid & 15u) & 1u) ? 0u : 0x80000000u;
+                n = (float)(hv >> 8) * (1.0f / 16777216.0f);
+                m = m * m * m;
+                if (n < dens * m * 1.7f)
+                    v = n < dens * m * 0.8f ? 96.0f : 168.0f;   /* (the clip's two greys) */
+            }
+            if (night && y >= 2u && y < 236u)          /* (the blanking stays black) */
+                v = 250.0f - v;
+            row[x] = (uint8_t)v;
+        }
+    }
 }
 
 /* the title card: DEAD AIR, by griv */
@@ -543,21 +530,11 @@ void vid_frame(const vid_in_t *in)
             pic_scope(in->scope, in->scope_n);
             V.pic_built = P_SCOPE;
             break;
-        case P_XY:
-            pic_xy(in->scope, in->scope_s, in->scope_n);
-            V.pic_built = P_XY;
-            break;
-        case P_WATERFALL:
-            pic_waterfall(in->hist, in->hist_n, in->hist_w, built != P_WATERFALL);
-            V.pic_built = P_WATERFALL;
-            break;
-        case P_ZONE:
-            pic_zone(t);
-            V.pic_built = P_ZONE;
-            break;
-        case P_RADAR:
-            pic_radar(t, in->bits, in->level, in->pic_seed);
-            V.pic_built = P_RADAR;
+        case P_HORIZON:
+        case P_DUNE:
+        case P_COAST:
+        case P_NIGHT:
+            V.pic_built = want;
             break;
         default:
             V.pic_built = P_NONE;
@@ -568,15 +545,41 @@ void vid_frame(const vid_in_t *in)
     /* the 120 x 120 field: ghost picture + coarse snow, fed back zoomed and rotated */
     pv = in->title_card > 0.5f ? 0.85f * (1.0f - 0.6f * in->burst)
          : in->pic == P_NONE ? 0.0f : 0.5f * clar * clar * (1.0f - in->burst);
-    if (in->title_card <= 0.5f && (in->pic == P_SCOPE || in->pic == P_XY || in->pic == P_RADAR))
-        pv = fm_minf(0.85f, pv * 1.6f);              /* (thin lines on black: they need more to show) */
-    if (in->title_card <= 0.5f && in->pic == P_WATERFALL)
-        fbk *= 0.4f;                                  /* (the spectrum falls by itself: the loop only smears it) */
-    if (in->title_card <= 0.5f && in->pic == P_XY)
-        fbk *= 0.6f;                                  /* (a phosphor's trail, not a smear) */
+    if (in->title_card <= 0.5f && in->pic == P_SCOPE)
+        pv = fm_minf(0.85f, pv * 1.6f);              /* (a thin line on black: it needs more to show) */
     ns = fm_clampf(0.18f + 0.75f * in->snow + 0.6f * (1.0f - clar) + in->burst + 0.3f * in->static_lvl, 0.0f, 1.0f);
     if (in->title_card > 0.5f)
         ns = fm_clampf(0.22f + in->burst * 0.8f, 0.0f, 1.0f);
+    V.line_mode = in->title_card <= 0.5f && in->pic >= P_HORIZON && in->pic <= P_NIGHT;
+    if (V.line_mode) {                                 /* the analogue pictures: their own feedback, 240 rows */
+        uint8_t *ab = &field[0][0];
+        float lv = fm_clampf(clar * clar * (1.0f - in->burst), 0.0f, 1.0f), nmix;
+        uint32_t i, nq;
+        if (V.line_was != in->pic)
+            for (i = 0; i < VW * LH; i++)
+                ab[i] = 0;
+        V.line_was = in->pic;
+        line_jitter(t);
+        if (in->pic == P_HORIZON)
+            line_horizon(ab, in, t);
+        else if (in->pic == P_DUNE)
+            line_dune(ab, in, t);
+        else
+            line_coast(ab, in, t, in->pic == P_NIGHT);
+        /* off the station, or in a burst, the picture goes under the snow; the snow knob adds a little */
+        nmix = fm_clampf(1.0f - lv + 0.04f * in->snow + 0.06f * in->static_lvl, 0.0f, 1.0f);
+        nq = (uint32_t)(nmix * 256.0f);
+        for (i = 0; i < VW * LH; i++) {
+            uint32_t v = ab[i];
+            if (nq)
+                v = (v * (256u - nq) + (rnd() >> 24) * nq) >> 8;
+            sum += v;
+            ab[i] = (uint8_t)v;
+        }
+        sum /= 2u;                                     /* (the mean as the 120 x 120 field's) */
+        ns = fm_clampf(0.12f * in->snow + 0.8f * (1.0f - lv) + 0.08f * in->static_lvl, 0.0f, 1.0f);   /* (the clips are clean) */
+    } else {
+        V.line_was = P_NONE;
     z = 1.0f - 0.04f * in->feedback - 0.02f * in->level;
     a = in->feedback * (0.018f + 0.02f * fm_sin_turns((float)t * 0.00007f)) + in->degauss * 0.06f *
         fm_sin_turns((float)t * 0.0013f);
@@ -614,6 +617,7 @@ void vid_frame(const vid_in_t *in)
             dr[x] = (uint8_t)v;
             sum += (uint32_t)v;
         }
+    }
     }
 
     /* vertical hold, the power collapse, the glitches, tearing, hum, scanlines, interference */
@@ -656,9 +660,11 @@ void vid_frame(const vid_in_t *in)
     if (V.hum >= 240.0f)
         V.hum -= 240.0f;
     tear = 3.0f + 38.0f * in->level + 14.0f * in->static_lvl;
+    if (V.line_mode)
+        tear *= 0.4f;                                  /* (the lines hold steadier) */
     V.crush = in->glitch == GL_CRUSH;
     V.mirror = in->glitch == GL_REVERSE;
-    V.grain = (int32_t)(256.0f * fm_clampf(0.12f + 0.7f * ns, 0.0f, 0.95f));
+    V.grain = (int32_t)(256.0f * fm_clampf((V.line_mode ? 0.0f : 0.12f) + 0.7f * ns, 0.0f, 0.95f));
     /* the negative picture fades (0.3 s), and the whole picture's brightness slews (the flash guard) */
     {
         float step = fdt / 0.3f, tgt = in->invert, fm = (float)sum / (float)(VW * VH), pm;
@@ -709,14 +715,14 @@ void vid_frame(const vid_in_t *in)
             hb += 240.0f;
         if (hb > 120.0f)
             hb -= 240.0f;
-        mul = (1.0f - 0.2f * fm_maxf(0.0f, 1.0f - hb * hb * (1.0f / 1600.0f))) * ((y & 1u) ? 0.66f : 1.0f) * boost;
+        mul = (1.0f - 0.2f * fm_maxf(0.0f, 1.0f - hb * hb * (1.0f / 1600.0f))) * ((y & 1u) ? (V.line_mode ? 0.86f : 0.66f) : 1.0f) * boost;
         mul *= 1.0f + in->degauss * 0.25f * fm_sin_turns((float)y * 0.02f - (float)t * 0.002f);
         V.rowmul[y] = (uint16_t)(mul * 256.0f);
         /* the keys held: interference bars, each by its pitch */
         for (k = 0; k < VID_NBARS; k++)
             if (in->bar_lvl[k] > 0.01f) {
                 float f = fm_clampf(in->bar_hz[k] * (1.0f / 1800.0f), 0.012f, 0.35f);
-                add += (int32_t)(in->bar_lvl[k] * 17.0f *
+                add += (int32_t)(in->bar_lvl[k] * (V.line_mode ? 6.0f : 17.0f) *
                                  fm_sin_turns((float)y * f - (float)t * 0.00045f * (1.0f + (float)k * 0.37f)));
             }
         add += (int32_t)(in->het * 60.0f * fm_sin_turns((float)y * 0.25f + (float)t * 0.003f));   /* the whistle */
@@ -737,7 +743,7 @@ void vid_frame(const vid_in_t *in)
                 top = in->bar_lvl[k];
                 V.diag_k = 2u + (uint32_t)fm_clampf(in->bar_hz[k] * 0.02f, 0.0f, 14.0f);
             }
-        V.diag = (int32_t)(top * 9.0f);
+        V.diag = V.line_mode ? 0 : (int32_t)(top * 9.0f);   /* (the analogue pictures answer the keys themselves) */
     }
     text_masks(in);
     V.mean = V.sum_n ? V.sum / V.sum_n : 0u;
@@ -766,7 +772,7 @@ void vid_rows(uint16_t *dst, uint32_t y0, uint32_t n)
         }
         if (V.crush)
             sy &= ~7;
-        fr = f + ((uint32_t)sy >> 1) * VW;
+        fr = V.line_mode ? &field[0][0] + (uint32_t)sy * VW : f + ((uint32_t)sy >> 1) * VW;   /* (lines: every row its own) */
         for (x = 0; x < SW; x++) {
             int32_t sx = V.cols_id ? (int32_t)x : V.colsrc[x], v;
             if (sx < 0) {

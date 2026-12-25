@@ -861,13 +861,8 @@ void eng_render(int32_t *lr, uint32_t n, float gain)
         l = soft_limit(l * st.comp_g);
         r = soft_limit(r * st.comp_g);
         sq_rms += l * l + r * r;
-        if (!(i & 1u)) {
-            uint32_t h = eng_vis.hist_w;
+        if (!(i & 1u))
             eng_vis.scope[(i >> 1) & (ENG_SCOPE - 1u)] = 0.5f * (l + r);
-            eng_vis.scope_s[(i >> 1) & (ENG_SCOPE - 1u)] = 0.5f * (l - r);
-            eng_vis.hist[h] = 0.5f * (l + r);
-            eng_vis.hist_w = (h + 1u) & (ENG_HIST - 1u);
-        }
         lr[2u * i] = (int32_t)(l * gain);
         lr[2u * i + 1u] = (int32_t)(r * gain);
     }
