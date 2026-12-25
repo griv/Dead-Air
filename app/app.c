@@ -30,12 +30,12 @@ static const preset_t PRESETS[NCH] = {
     {"ROUTER",     P_DATA,     {EM_PACKET,  0,  8800, {20, 65, 20, 30, 70, 15, 20, 35}}},
     {"HOWL",       P_HORIZON,   {EM_CARRIER, 0,  2200, {30, 45, 88, 60, 50, 20, 35, 15}}},
     {"AURORA",     P_BARS,     {EM_AIR,     0,  1960, {45, 60, 35, 85, 30,  5, 60,  5}}},
-    {"FRIDGE",     P_BARS,     {EM_WHINE,   0,  1200, {15, 60, 10, 25, 35, 10, 25,  5}}},
-    {"SUBSTATION", P_SCOPE,    {EM_WIRE,    0,  1000, {30, 80, 30, 45, 45, 55, 20, 15}}},
+    {"FRIDGE",     P_GRID,     {EM_WHINE,   0,  1200, {15, 60, 10, 25, 35, 10, 25,  5}}},
+    {"SUBSTATION", P_RIDGES,   {EM_WIRE,    0,  1000, {30, 80, 30, 45, 45, 55, 20, 15}}},
     {"LIFT",       P_DUNE,      {EM_WHINE,   0,  3300, {25, 55, 25, 50, 50, 20, 40, 20}}},
     {"LAST TRAIN", P_COAST,     {EM_WIRE,    0,   734, {35, 70, 40, 70, 35, 35, 45, 12}}},
     {"PHONE",      P_NIGHT,     {EM_PACKET,  0,  2170, {25, 70, 15, 35, 60, 20, 15, 25}}},
-    {"CLOSEDOWN",  P_TESTCARD, {EM_CARRIER, 0, 10000, {50, 45, 20, 75, 45, 15, 25, 10}}},
+    {"CLOSEDOWN",  P_CLOCK,  {EM_CARRIER, 0, 10000, {50, 45, 20, 75, 45, 15, 25, 10}}},
 };
 static const char *const EMIT_NAME[NEM] = {"MAINS", "WHINE", "PACKET", "WIRE", "AIR", "CARRIER"};
 static const char *const KNOB_NAME[NKNOB] = {"SNOW", "FIELD", "FEEDBACK", "WASH", "COLOUR", "CRACKLE", "DRIFT", "GLITCH"};
@@ -618,7 +618,7 @@ static void draw(void)
     in.value = ui.value;
     in.bar = ui.bar;
     in.tune = c->tune;
-    in.title_card = !ui.power || ui.title_until ? 1.0f : 0.0f;
+    in.title_card = ui.title_until ? 1.0f : 0.0f;   /* (on starting only: a stop just collapses the picture) */
     in.text_alpha = set.home || !ui.text_t || !ui.power || ui.title_until ? 0.0f
                     : age < 1600u ? 1.0f : age < 2200u ? (float)(2200u - age) * (1.0f / 600.0f) : 0.0f;
     if (ui.text_t && age >= 2200u)

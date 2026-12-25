@@ -28,7 +28,7 @@ tuned in, a ghost picture shows through the snow.
 | **SEQ** | Scan: the set channel-surfs by itself every few seconds |
 | **HOME** | Hide the text. Hold it about a second to show the load (CPU %, audio dropouts, pictures a second) |
 | **REC** | Degauss: a thump and a wobble |
-| **PLAY** | Power off and on. Off, the picture collapses to a dot; on, the title card warms up, then the channel |
+| **PLAY** | Power off and on. Off, the picture collapses to a dot; on, the title card (as at power-on) warms up, then the channel |
 | **OCT− / OCT+** | Octave, −2 to +2 |
 | **SAVE** | Store everything: every channel, the toggles, the octave. Hold it a second to restore the channel's factory settings |
 | **MASTER** | Volume, on a cube law: a quarter is −36 dB, half −18 dB |
@@ -50,12 +50,12 @@ so you can record the FM-1 over the cable.
 | 4 | ROUTER | PACKET | data blocks |
 | 5 | HOWL | CARRIER, feedback near full | horizon: a bright edge and its fading echoes; keys add edges, FEEDBACK lengthens the trail |
 | 6 | AURORA | AIR, a long wash | bars |
-| 7 | FRIDGE | WHINE | bars (reversed) |
-| 8 | SUBSTATION | WIRE, heavy crackle | oscilloscope |
+| 7 | FRIDGE | WHINE | crosshatch: a convergence grid that bows with the sound |
+| 8 | SUBSTATION | WIRE, heavy crackle | ridges: the last sixteen waveforms stacked back to front |
 | 9 | LIFT | WHINE | dune: shimmering tilted lines; the sound bends them, keys tighten them |
 | 10 | LAST TRAIN | WIRE | coast: dashes in crossing streaks under a light sky; the sound thickens them |
-| 11 | PHONE | PACKET, at GSM's 217 Hz | night: the coast in negative, its dashes from the packets |
-| 12 | CLOSEDOWN | CARRIER | test card |
+| 11 | PHONE | PACKET, at GSM's 217 Hz | night: dashes born from the packets, falling and fading |
+| 12 | CLOSEDOWN | CARRIER | the station clock, sweeping on towards midnight |
 
 **Emitters:**
 

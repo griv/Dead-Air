@@ -5,7 +5,8 @@
 #pragma once
 #include <stdint.h>
 
-enum { P_NONE, P_TESTCARD, P_BARS, P_DATA, P_SCOPE, P_HORIZON, P_DUNE, P_COAST, P_NIGHT, P_TITLE, NPIC };
+enum { P_NONE, P_TESTCARD, P_BARS, P_DATA, P_SCOPE, P_GRID, P_RIDGES, P_CLOCK, P_HORIZON, P_DUNE, P_COAST, P_NIGHT,
+       P_TITLE, NPIC };
 #define VID_NBARS 5
 
 typedef struct {

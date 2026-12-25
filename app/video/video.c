@@ -18,8 +18,8 @@
 #define VH 120u
 #define SW 240u
 #define SH 240u
-#define TROWS 112u                       /* the text lives in the bottom 112 rows */
-#define TBASE (SH - TROWS)
+#define TROWS 240u                       /* the text's masks: the whole screen (the popup at the foot, the title in the middle) */
+#define TBASE 0u
 
 static uint8_t field[2][VW * VH] PLAT_POOL;
 static uint8_t pic[VW * VH] PLAT_POOL;
@@ -274,6 +274,39 @@ static void line_dune(uint8_t *ab, const vid_in_t *in, uint32_t t)
     }
 }
 
+/* night: dashes born at the top from the packets on the air, falling and fading, two rows a pass */
+static void line_night(uint8_t *ab, const vid_in_t *in, uint32_t t)
+{
+    uint32_t c = in->bits & 0xFFFFu, pop = 0, i, births;
+    int32_t y, x;
+    float decay = fm_minf(0.992f, 0.968f + 0.022f * in->feedback);
+    while (c) {
+        pop += c & 1u;
+        c >>= 1;
+    }
+    for (y = (int32_t)LH - 1; y >= 0; y--) {
+        uint8_t *row = ab + (uint32_t)y * VW;
+        const uint8_t *up = y >= 2 ? row - 2u * VW : 0;
+        float g = decay * (1.0f + 0.03f * ljit[y]);
+        if (y < 3 || y >= 236) {
+            for (x = 0; x < (int32_t)VW; x++)
+                row[x] = 2;
+            continue;
+        }
+        for (x = 0; x < (int32_t)VW; x++) {
+            int32_t sx = x + ((y & 7) == 0 ? 1 : 0);   /* (a slow drift sideways as they fall) */
+            row[x] = (uint8_t)(up ? (float)up[sx < (int32_t)VW ? sx : x] * g : 4.0f);
+        }
+    }
+    births = (pop * (uint32_t)(2.0f + 10.0f * in->level)) / 6u + 1u;
+    for (i = 0; i < births; i++) {                     /* new dashes, near the top */
+        uint32_t h = hash32(t * 2654435761u + i * 40503u), ry = 4u + h % 26u, len = 3u + (h >> 8) % 16u, rx = (h >> 14) % VW, j;
+        uint8_t v = (uint8_t)(150u + (h >> 22) % 100u);
+        for (j = 0; j < len && rx + j < VW; j++)
+            ab[ry * VW + rx + j] = v;
+    }
+}
+
 /* coast (and night: the same in negative, its dashes from the packets on the air): a flat light field, and under the
  * horizon a band of dark dashes in two greys, swept by diagonal streaks that cross in V shapes, fading back to light */
 static void line_coast(uint8_t *ab, const vid_in_t *in, uint32_t t, int night)
@@ -333,6 +366,104 @@ static void line_coast(uint8_t *ab, const vid_in_t *in, uint32_t t, int night)
     }
 }
 
+/* the crosshatch: an engineer's convergence grid, white lines and dots on black, bowing with the sound */
+static void pic_grid(uint32_t t, float level)
+{
+    uint32_t x, y;
+    float bow = 0.0009f + 0.004f * level + 0.0008f * fm_sin_turns((float)t * 0.00013f);
+    for (y = 0; y < VH; y++)
+        for (x = 0; x < VW; x++) {
+            float dx = (float)x - 59.5f, dy = (float)y - 59.5f, r2 = dx * dx + dy * dy;
+            float k = 1.0f + bow * r2 * 0.01f, gx = dx * k + 59.5f, gy = dy * k + 59.5f;   /* (pincushion) */
+            int32_t ix = (int32_t)(gx + 600.0f) % 15, iy = (int32_t)(gy + 600.0f) % 15, v = 8;
+            if (ix == 7 || iy == 7)
+                v = 190;
+            if (ix >= 6 && ix <= 8 && iy >= 6 && iy <= 8 && ((ix == 7) != (iy == 7)))
+                v = 120;
+            if ((ix == 0 || ix == 14) && (iy == 0 || iy == 14))
+                v = 230;                               /* the dots between the lines */
+            if (r2 > 44.0f * 44.0f && r2 < 46.0f * 46.0f)
+                v = 160;
+            if (fm_fabsf(dx) < 4.0f && fm_fabsf(dy) < 4.0f)
+                v = fm_fabsf(dx) > 2.5f || fm_fabsf(dy) > 2.5f ? 250 : 8;
+            pic[y * VW + x] = (uint8_t)v;
+        }
+}
+
+/* ridges: the last sixteen waveforms stacked back to front, each hiding the ones behind it */
+#define NRIDGE 16u
+static int8_t ridge[NRIDGE][VW];
+static uint32_t ridge_w, ridge_t;
+static void pic_ridges(const volatile float *s, uint32_t n, uint32_t t)
+{
+    uint32_t x, y, i;
+    float pk = 0.1f;
+    if (t - ridge_t >= 90u) {                          /* a new line about 11 times a second */
+        ridge_t = t;
+        for (i = 0; i < n; i++)
+            pk = fm_maxf(pk, fm_fabsf(s[i]));
+        for (x = 0; x < VW; x++)
+            ridge[ridge_w][x] = (int8_t)fm_clampf(s[x * n / VW] / pk * 100.0f, -127.0f, 127.0f);
+        ridge_w = (ridge_w + 1u) % NRIDGE;
+    }
+    for (y = 0; y < VH * VW; y++)
+        pic[y] = 6;
+    for (i = 0; i < NRIDGE; i++) {                     /* the oldest first, at the back */
+        const int8_t *r = ridge[(ridge_w + i) % NRIDGE];
+        int32_t base = 26 + (int32_t)i * 5, amp = 6 + (int32_t)i, bright = 70 + (int32_t)i * 11;
+        float edge;
+        for (x = 0; x < VW; x++) {
+            int32_t ly, j;
+            edge = 1.0f - fm_fabsf((float)x - 59.5f) * (1.0f / 60.0f);   /* (calm at the sides, as the record's) */
+            ly = base - (int32_t)((float)r[x] * (float)amp * edge * (1.0f / 100.0f));
+            ly = ly < 0 ? 0 : ly > 118 ? 118 : ly;
+            for (j = ly + 1; j <= base + 8 && j < (int32_t)VH; j++)
+                pic[(uint32_t)j * VW + x] = 6;          /* what is behind, hidden */
+            pic[(uint32_t)ly * VW + x] = (uint8_t)bright;
+        }
+    }
+}
+
+/* closedown: the station clock, the second hand sweeping on towards midnight */
+static void pic_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t w, uint8_t v)
+{
+    int32_t n = (x1 > x0 ? x1 - x0 : x0 - x1) + (y1 > y0 ? y1 - y0 : y0 - y1) + 1, i;
+    for (i = 0; i <= n; i++) {
+        int32_t x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
+        uint32_t a, b;
+        for (b = 0; b < w; b++)
+            for (a = 0; a < w; a++)
+                if ((uint32_t)(x + (int32_t)a) < VW && (uint32_t)(y + (int32_t)b) < VH)
+                    pic[(uint32_t)(y + (int32_t)b) * VW + (uint32_t)(x + (int32_t)a)] = v;
+    }
+}
+static void pic_clock(uint32_t t)
+{
+    uint32_t x, y, i, sec = 23u * 3600u + 58u * 60u + 30u + t / 1000u;   /* (from 23:58:30 at power-on) */
+    float fs = (float)(sec % 60u) + (float)(t % 1000u) * 0.001f, fm = (float)((sec / 60u) % 60u) + fs / 60.0f;
+    float fh = (float)((sec / 3600u) % 12u) + fm / 60.0f;
+    for (y = 0; y < VH; y++)
+        for (x = 0; x < VW; x++) {
+            int32_t dx = (int32_t)x - 60, dy = (int32_t)y - 60, r2 = dx * dx + dy * dy;
+            pic[y * VW + x] = (uint8_t)(r2 < 40 * 40 ? 22 : 8);
+        }
+    for (i = 0; i < 60u; i++) {                        /* the ring of seconds, lit up to now */
+        float a = (float)i / 60.0f;
+        int32_t px = 59 + (int32_t)(50.0f * fm_sin_turns(a)), py = 59 - (int32_t)(50.0f * fm_sin_turns(a + 0.25f));
+        uint8_t v = (float)i <= fs ? 235 : 50;
+        pic_line(px, py, px, py, 2, v);
+    }
+    for (i = 0; i < 12u; i++) {                        /* the hours */
+        float a = (float)i / 12.0f, sa = fm_sin_turns(a), ca = fm_sin_turns(a + 0.25f);
+        pic_line(60 + (int32_t)(33.0f * sa), 60 - (int32_t)(33.0f * ca), 60 + (int32_t)(39.0f * sa), 60 - (int32_t)(39.0f * ca),
+                 i % 3u ? 1u : 2u, 200);
+    }
+    pic_line(60, 60, 60 + (int32_t)(20.0f * fm_sin_turns(fh / 12.0f)), 60 - (int32_t)(20.0f * fm_sin_turns(fh / 12.0f + 0.25f)), 3, 230);
+    pic_line(60, 60, 60 + (int32_t)(31.0f * fm_sin_turns(fm / 60.0f)), 60 - (int32_t)(31.0f * fm_sin_turns(fm / 60.0f + 0.25f)), 2, 230);
+    pic_line(60, 60, 60 + (int32_t)(36.0f * fm_sin_turns(fs / 60.0f)), 60 - (int32_t)(36.0f * fm_sin_turns(fs / 60.0f + 0.25f)), 1, 255);
+    pic_line(58, 58, 58, 58, 5, 250);
+}
+
 /* the title card: DEAD AIR, by griv */
 static void pic_text(int32_t x, int32_t y, uint32_t s, const char *t, uint8_t v);
 static void pic_title(void)
@@ -343,10 +474,8 @@ static void pic_title(void)
             int32_t dx = (int32_t)x - 60, dy = (int32_t)y - 60, r2 = dx * dx + dy * dy;
             pic[y * VW + x] = (uint8_t)(r2 > 50 * 50 && r2 < 53 * 53 ? 150 : 6);
         }
-    pic_text(13, 42, 2, "DEAD AIR", 250);
-    for (x = 36; x < 84u; x++)
-        pic[61u * VW + x] = 120;
-    pic_text(39, 67, 1, "BY GRIV", 200);
+    for (x = 30; x < 90u; x++)                       /* (a rule between the words) */
+        pic[61u * VW + x] = 90;
 }
 
 /* ---------------------------------------------------------------- text --- */
@@ -462,6 +591,12 @@ static void text_masks(const vid_in_t *in)
             tfill[i][k] = tline[i][k] = 0;
         V.text_rows[i] = 0;
     }
+    if (in->title_card > 0.5f) {                       /* the title, in the chunky face, crisp over the picture */
+        V.text_a = 1.0f;
+        mtext(26, 86, 4, "DEAD AIR");
+        mtext(79, 136, 2, "BY GRIV");
+        return;
+    }
     V.text_a = in->text_alpha;
     if (V.text_a <= 0.0f || !in->title)
         return;
@@ -530,6 +665,18 @@ void vid_frame(const vid_in_t *in)
             pic_scope(in->scope, in->scope_n);
             V.pic_built = P_SCOPE;
             break;
+        case P_GRID:
+            pic_grid(t, in->level);
+            V.pic_built = P_GRID;
+            break;
+        case P_RIDGES:
+            pic_ridges(in->scope, in->scope_n, t);
+            V.pic_built = P_RIDGES;
+            break;
+        case P_CLOCK:
+            pic_clock(t);
+            V.pic_built = P_CLOCK;
+            break;
         case P_HORIZON:
         case P_DUNE:
         case P_COAST:
@@ -545,7 +692,7 @@ void vid_frame(const vid_in_t *in)
     /* the 120 x 120 field: ghost picture + coarse snow, fed back zoomed and rotated */
     pv = in->title_card > 0.5f ? 0.85f * (1.0f - 0.6f * in->burst)
          : in->pic == P_NONE ? 0.0f : 0.5f * clar * clar * (1.0f - in->burst);
-    if (in->title_card <= 0.5f && in->pic == P_SCOPE)
+    if (in->title_card <= 0.5f && (in->pic == P_SCOPE || in->pic == P_RIDGES || in->pic == P_CLOCK || in->pic == P_GRID))
         pv = fm_minf(0.85f, pv * 1.6f);              /* (a thin line on black: it needs more to show) */
     ns = fm_clampf(0.18f + 0.75f * in->snow + 0.6f * (1.0f - clar) + in->burst + 0.3f * in->static_lvl, 0.0f, 1.0f);
     if (in->title_card > 0.5f)
@@ -564,8 +711,10 @@ void vid_frame(const vid_in_t *in)
             line_horizon(ab, in, t);
         else if (in->pic == P_DUNE)
             line_dune(ab, in, t);
+        else if (in->pic == P_NIGHT)
+            line_night(ab, in, t);
         else
-            line_coast(ab, in, t, in->pic == P_NIGHT);
+            line_coast(ab, in, t, 0);
         /* off the station, or in a burst, the picture goes under the snow; the snow knob adds a little */
         nmix = fm_clampf(1.0f - lv + 0.04f * in->snow + 0.06f * in->static_lvl, 0.0f, 1.0f);
         nq = (uint32_t)(nmix * 256.0f);
@@ -662,6 +811,8 @@ void vid_frame(const vid_in_t *in)
     tear = 3.0f + 38.0f * in->level + 14.0f * in->static_lvl;
     if (V.line_mode)
         tear *= 0.4f;                                  /* (the lines hold steadier) */
+    if (in->title_card > 0.5f)
+        tear *= 0.25f;                                 /* (the title holds steady) */
     V.crush = in->glitch == GL_CRUSH;
     V.mirror = in->glitch == GL_REVERSE;
     V.grain = (int32_t)(256.0f * fm_clampf((V.line_mode ? 0.0f : 0.12f) + 0.7f * ns, 0.0f, 0.95f));
