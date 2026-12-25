@@ -28,7 +28,7 @@ tuned in, a ghost picture shows through the snow.
 | **SEQ** | Scan: the set channel-surfs by itself every few seconds |
 | **HOME** | Hide the text. Hold it about a second to show the load (CPU %, audio dropouts, pictures a second) |
 | **REC** | Degauss: a thump and a wobble |
-| **PLAY** | Power off and on. Off, the picture collapses to a dot; on, the title card (as at power-on) warms up, then the channel |
+| **PLAY** | Power off and on. Off, the picture collapses to a dot; on, the DEAD AIR title card (as at power-on) warms up, glitching now and then, then the channel |
 | **OCT− / OCT+** | Octave, −2 to +2 |
 | **SAVE** | Store everything: every channel, the toggles, the octave. Hold it a second to restore the channel's factory settings |
 | **MASTER** | Volume, on a cube law: a quarter is −36 dB, half −18 dB |

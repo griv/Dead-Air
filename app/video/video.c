@@ -41,6 +41,10 @@ static struct {
     int32_t g0, gh, drop_y[3], drop_h[3], tear_y, tear_h, tear_dx;
     uint32_t tear_until;
     float text_a;
+    int16_t trow[SH], txo[SH];           /* the text: each screen row's mask row (-1 none) and its sideways shift */
+    int32_t techo;                       /* the text's faint echo to the right (VHS ringing), pixels; 0 none */
+    uint32_t tg_next, tg_until, tg_kind; /* the title's own glitches: when the next comes, how long it lasts, what */
+    int32_t tg_y, tg_h, tg_dx;
     int32_t diag;                        /* the interference's fine diagonal: its strength */
     int32_t moff;                        /* the flash guard's offset: holds the whole picture's brightness back */
     uint32_t diag_k;
@@ -464,7 +468,7 @@ static void pic_clock(uint32_t t)
     pic_line(58, 58, 58, 58, 5, 250);
 }
 
-/* the title card: DEAD AIR, by griv */
+/* the title card: DEAD AIR (the words are text masks, text_masks; this is the ring behind them) */
 static void pic_text(int32_t x, int32_t y, uint32_t s, const char *t, uint8_t v);
 static void pic_title(void)
 {
@@ -474,8 +478,8 @@ static void pic_title(void)
             int32_t dx = (int32_t)x - 60, dy = (int32_t)y - 60, r2 = dx * dx + dy * dy;
             pic[y * VW + x] = (uint8_t)(r2 > 50 * 50 && r2 < 53 * 53 ? 150 : 6);
         }
-    for (x = 30; x < 90u; x++)                       /* (a rule between the words) */
-        pic[61u * VW + x] = 90;
+    for (x = 36; x < 84u; x++)                       /* (a rule under the words) */
+        pic[74u * VW + x] = 90;
 }
 
 /* ---------------------------------------------------------------- text --- */
@@ -593,8 +597,7 @@ static void text_masks(const vid_in_t *in)
     }
     if (in->title_card > 0.5f) {                       /* the title, in the chunky face, crisp over the picture */
         V.text_a = 1.0f;
-        mtext(26, 86, 4, "DEAD AIR");
-        mtext(79, 136, 2, "BY GRIV");
+        mtext(26, 106, 4, "DEAD AIR");
         return;
     }
     V.text_a = in->text_alpha;
@@ -623,6 +626,57 @@ static void text_masks(const vid_in_t *in)
 }
 
 /* ---------------------------------------------------------------- frame --- */
+/* the title's glitches: the words are crisp masks, so they break on their own terms, briefly and in thin bands, never
+ * so much that DEAD AIR can't be read. They follow the sound's tearing a little, ring faintly to the right, and every
+ * quarter to nearly a second a band of them is shoved sideways, repeats, drops out, or the whole word hops a row.
+ * The popup text is left alone (trow = the row, no shift). */
+static void title_glitch(const vid_in_t *in, uint32_t t)
+{
+    uint32_t y;
+    int32_t hop = 0;
+    for (y = 0; y < SH; y++) {
+        V.trow[y] = (int16_t)y;
+        V.txo[y] = 0;
+    }
+    V.techo = 0;
+    if (in->title_card <= 0.5f) {
+        V.tg_next = 0;
+        return;
+    }
+    if (!V.tg_next)                                    /* (the first a moment after the card opens) */
+        V.tg_next = t + 500u;
+    if ((int32_t)(t - V.tg_next) >= 0) {
+        uint32_t h = hash32(t * 2654435761u + 0x7A11u);
+        V.tg_kind = h % 5u;                            /* 0, 1 shove; 2 repeat; 3 drop; 4 hop */
+        V.tg_y = 102 + (int32_t)((h >> 4) % 32u);      /* (DEAD AIR is rows 106-133) */
+        V.tg_h = 2 + (int32_t)((h >> 9) % 8u);
+        V.tg_dx = (6 + (int32_t)((h >> 13) % 18u)) * ((h >> 18) & 1u ? 1 : -1);
+        V.tg_until = t + 50u + (h >> 20) % 110u;
+        V.tg_next = t + 250u + (h >> 24) % 650u;
+    }
+    V.techo = 5;
+    if ((int32_t)(t - V.tg_until) < 0) {
+        V.techo = 9;                                   /* (a glitch rings harder) */
+        if (V.tg_kind == 4u)
+            hop = V.tg_dx > 0 ? 2 : -2;
+    }
+    for (y = 96; y < 144u; y++) {
+        int32_t r = (int32_t)y - hop, in_band = (int32_t)(t - V.tg_until) < 0 && (int32_t)y >= V.tg_y &&
+                                                (int32_t)y < V.tg_y + V.tg_h;
+        int32_t o = V.rowsrc[y] >= 0 ? -V.rowoff[y] / 2 : 0;   /* (the sound's tearing, half as much) */
+        if (in_band) {
+            if (V.tg_kind <= 1u)
+                o += V.tg_dx;
+            else if (V.tg_kind == 2u)
+                r = V.tg_y + ((int32_t)y - V.tg_y) % 2;        /* (two rows, over and over) */
+            else if (V.tg_kind == 3u)
+                r = -1;
+        }
+        V.trow[y] = (int16_t)(r >= 0 && r < (int32_t)TROWS ? r : -1);
+        V.txo[y] = (int16_t)o;
+    }
+}
+
 void vid_frame(const vid_in_t *in)
 {
     uint32_t x, y, t = in->ms, dt = V.last_ms ? t - V.last_ms : 33u;
@@ -812,7 +866,7 @@ void vid_frame(const vid_in_t *in)
     if (V.line_mode)
         tear *= 0.4f;                                  /* (the lines hold steadier) */
     if (in->title_card > 0.5f)
-        tear *= 0.25f;                                 /* (the title holds steady) */
+        tear *= 0.5f;                                  /* (the title holds steadier, but not still) */
     V.crush = in->glitch == GL_CRUSH;
     V.mirror = in->glitch == GL_REVERSE;
     V.grain = (int32_t)(256.0f * fm_clampf((V.line_mode ? 0.0f : 0.12f) + 0.7f * ns, 0.0f, 0.95f));
@@ -896,6 +950,7 @@ void vid_frame(const vid_in_t *in)
             }
         V.diag = V.line_mode ? 0 : (int32_t)(top * 9.0f);   /* (the analogue pictures answer the keys themselves) */
     }
+    title_glitch(in, t);
     text_masks(in);
     V.mean = V.sum_n ? V.sum / V.sum_n : 0u;
     V.sum = V.sum_n = 0;
@@ -914,7 +969,8 @@ void vid_rows(uint16_t *dst, uint32_t y0, uint32_t n)
         int32_t sy = V.rowsrc[y], off = V.rowoff[y], mul = V.rowmul[y], add = V.rowadd[y];
         const uint8_t *fr;
         uint32_t rowsum = 0;
-        int text = y >= TBASE && V.text_rows[y - TBASE] && V.text_a > 0.0f;
+        int32_t tr = V.trow[y], txo = V.txo[y], techo = V.techo;
+        int text = tr >= (int32_t)TBASE && V.text_rows[tr - (int32_t)TBASE] && V.text_a > 0.0f;
         if (sy < 0) {
             for (x = 0; x < SW; x++)
                 d[x] = V.lut[0];
@@ -947,12 +1003,15 @@ void vid_rows(uint16_t *dst, uint32_t y0, uint32_t n)
                 v += (int32_t)((((x + y + tick) / V.diag_k) & 1u) ? diag : -diag);
             v = clamp255(v);
             v += ((255 - 2 * v) * inv) >> 8;
-            if (text) {                                   /* the text on top, fading */
-                uint32_t bit = 1u << (x & 7u);
-                if (tfill[y - TBASE][x >> 3] & bit)
+            if (text) {                                   /* the text on top, fading (the title: shifted, ringing) */
+                int32_t tx = (int32_t)x - txo;
+                const uint8_t *mf = tfill[tr - (int32_t)TBASE], *ml = tline[tr - (int32_t)TBASE];
+                if (tx >= 0 && tx < (int32_t)SW && (mf[tx >> 3] >> (tx & 7) & 1u))
                     v = v + (int32_t)((float)(236 - v) * V.text_a);
-                else if (tline[y - TBASE][x >> 3] & bit)
+                else if (tx >= 0 && tx < (int32_t)SW && (ml[tx >> 3] >> (tx & 7) & 1u))
                     v = v - (int32_t)((float)v * 0.85f * V.text_a);
+                else if (techo && tx >= techo && (mf[(tx - techo) >> 3] >> ((tx - techo) & 7) & 1u))
+                    v = v + ((150 - v) >> 2);            /* (the echo: a faint grey) */
             }
             rowsum += (uint32_t)v;
             d[x] = V.lut[v];
