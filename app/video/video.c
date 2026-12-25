@@ -18,7 +18,8 @@
 #define VH 120u
 #define SW 240u
 #define SH 240u
-#define TROWS 112u                       /* the text lives in the top 112 rows */
+#define TROWS 112u                       /* the text lives in the bottom 112 rows */
+#define TBASE (SH - TROWS)
 
 static uint8_t field[2][VW * VH] PLAT_POOL;
 static uint8_t pic[VW * VH] PLAT_POOL;
@@ -311,6 +312,7 @@ static const uint8_t *glyph(char c)
 
 static inline void mset(uint8_t (*m)[SW / 8u], int32_t x, int32_t y)
 {
+    y -= (int32_t)TBASE;
     if (x >= 0 && x < (int32_t)SW && y >= 0 && y < (int32_t)TROWS) {
         m[y][(uint32_t)x >> 3] |= (uint8_t)(1u << ((uint32_t)x & 7u));
         V.text_rows[y] = 1;
@@ -360,22 +362,25 @@ static void text_masks(const vid_in_t *in)
     V.text_a = in->text_alpha;
     if (V.text_a <= 0.0f || !in->title)
         return;
-    mtext(14, 14, 3, in->title);
-    if (in->value && in->value[0])
-        mtext(14, 44, 2, in->value);
-    if (in->bar >= 0) {                                /* a bar of blocks, filled to the value */
-        uint32_t s, lit = ((uint32_t)in->bar * 20u + 50u) / 100u;
-        for (s = 0; s < 20u; s++) {
-            if (s < lit)
-                mrect(14 + (int32_t)s * 10, 66, 7, 12);
-            else
-                mrect(14 + (int32_t)s * 10, 75, 7, 3);
+    {   /* bottom-aligned: the block (title, value, bar) ends 14 rows above the screen's foot */
+        int32_t end = in->bar >= 0 || in->bar == -2 ? 80 : in->value && in->value[0] ? 58 : 35, oy = 226 - end;
+        mtext(14, 14 + oy, 3, in->title);
+        if (in->value && in->value[0])
+            mtext(14, 44 + oy, 2, in->value);
+        if (in->bar >= 0) {                            /* a bar of blocks, filled to the value */
+            uint32_t s, lit = ((uint32_t)in->bar * 20u + 50u) / 100u;
+            for (s = 0; s < 20u; s++) {
+                if (s < lit)
+                    mrect(14 + (int32_t)s * 10, 66 + oy, 7, 12);
+                else
+                    mrect(14 + (int32_t)s * 10, 75 + oy, 7, 3);
+            }
+        } else if (in->bar == -2) {                    /* the tuning: the station in the middle, the needle */
+            uint32_t s, at = (uint32_t)((in->tune + 100) * 20 / 200);
+            for (s = 0; s <= 20u; s++)
+                mrect(16 + (int32_t)s * 10, (s == 10u ? 64 : 73) + oy, 4, s == 10u ? 14 : 5);
+            mrect(14 + (int32_t)at * 10, 62 + oy, 8, 18);
         }
-    } else if (in->bar == -2) {                        /* the tuning: the station in the middle, the needle */
-        uint32_t s, at = (uint32_t)((in->tune + 100) * 20 / 200);
-        for (s = 0; s <= 20u; s++)
-            mrect(16 + (int32_t)s * 10, s == 10u ? 64 : 73, 4, s == 10u ? 14 : 5);
-        mrect(14 + (int32_t)at * 10, 62, 8, 18);
     }
 }
 
@@ -611,7 +616,7 @@ void vid_rows(uint16_t *dst, uint32_t y0, uint32_t n)
         int32_t sy = V.rowsrc[y], off = V.rowoff[y], mul = V.rowmul[y], add = V.rowadd[y];
         const uint8_t *fr;
         uint32_t rowsum = 0;
-        int text = y < TROWS && V.text_rows[y] && V.text_a > 0.0f;
+        int text = y >= TBASE && V.text_rows[y - TBASE] && V.text_a > 0.0f;
         if (sy < 0) {
             for (x = 0; x < SW; x++)
                 d[x] = V.lut[0];
@@ -646,9 +651,9 @@ void vid_rows(uint16_t *dst, uint32_t y0, uint32_t n)
             v += ((255 - 2 * v) * inv) >> 8;
             if (text) {                                   /* the text on top, fading */
                 uint32_t bit = 1u << (x & 7u);
-                if (tfill[y][x >> 3] & bit)
+                if (tfill[y - TBASE][x >> 3] & bit)
                     v = v + (int32_t)((float)(236 - v) * V.text_a);
-                else if (tline[y][x >> 3] & bit)
+                else if (tline[y - TBASE][x >> 3] & bit)
                     v = v - (int32_t)((float)v * 0.85f * V.text_a);
             }
             rowsum += (uint32_t)v;
