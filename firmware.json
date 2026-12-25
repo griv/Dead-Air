@@ -2,6 +2,7 @@
   "schema": 1,
   "id": "deadair",
   "name": "DEAD AIR",
+  "author": "griv",
   "license": "MPL-2.0",
   "tagline": "a noise machine that picks up things it shouldn't",
   "description": "An old television picking up things it shouldn't: mains buzz, power supply whine, data chatter, humming wires and carrier whistles, through static, feedback, glitches and a long dark wash. Twelve channels, each a different emitter; the keys play more of it with velocity, and the screen is live static that the sound breaks.",

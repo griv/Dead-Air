@@ -5,7 +5,7 @@
 #pragma once
 #include <stdint.h>
 
-enum { P_NONE, P_TESTCARD, P_BARS, P_DATA, P_SCOPE, P_EYE, P_TRACKS, NPIC };
+enum { P_NONE, P_TESTCARD, P_BARS, P_DATA, P_SCOPE, P_XY, P_WATERFALL, P_ZONE, P_RADAR, P_TITLE, NPIC };
 #define VID_NBARS 5
 
 typedef struct {
@@ -18,8 +18,12 @@ typedef struct {
     float feedback;                      /* the FEEDBACK knob, 0..1, and the loop's level */
     float fb_energy;
     float level;                         /* the sound's level */
-    const volatile float *scope;         /* the last block of sound (ENG_SCOPE samples) */
+    const volatile float *scope;         /* the last block of sound (ENG_SCOPE samples): mono, and its side */
+    const volatile float *scope_s;
     uint32_t scope_n;
+    const volatile float *hist;          /* the last ENG_HIST mono samples at 22 kHz, a ring from hist_w */
+    uint32_t hist_n, hist_w;
+    float title_card;                    /* 1: the title card instead of the channel's picture */
     uint32_t glitch;                     /* GL_* now */
     uint32_t glitch_seq;
     float glitch_amt;

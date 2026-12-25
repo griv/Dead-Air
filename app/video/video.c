@@ -41,8 +41,6 @@ static struct {
     int32_t g0, gh, drop_y[3], drop_h[3], tear_y, tear_h, tear_dx;
     uint32_t tear_until;
     float text_a;
-    float eye_open, eye_x, eye_y, eye_tx, eye_ty;
-    uint32_t blink_at, look_at;
     int32_t diag;                        /* the interference's fine diagonal: its strength */
     int32_t moff;                        /* the flash guard's offset: holds the whole picture's brightness back */
     uint32_t diag_k;
@@ -76,7 +74,6 @@ void vid_init(void)
     }
     V.rng = 0x31415926u;
     V.pic_built = 0xFFFFFFFFu;
-    V.eye_open = 1.0f;
     V.dmean = 60.0f;
 }
 
@@ -191,78 +188,178 @@ static void pic_scope(const volatile float *s, uint32_t n)
     }
 }
 
-static void pic_eye(uint32_t t)
+/* X-Y: the sound's side across, its middle up: a mono signal is a line, the feedback's crossed delays draw figures */
+static void pic_xy(const volatile float *m, const volatile float *sd, uint32_t n)
 {
-    uint32_t x, y;
-    float open;
-    if (t >= V.blink_at) {                             /* a blink now and then: 0.25 s */
-        if (t - V.blink_at > 250u)
-            V.blink_at = t + 3000u + (hash32(t) % 6000u);
-    }
-    open = t >= V.blink_at && t - V.blink_at < 250u ? fm_fabsf((float)(t - V.blink_at) - 125.0f) / 125.0f : 1.0f;
-    if (t >= V.look_at) {                              /* it looks somewhere else */
-        V.look_at = t + 1200u + (hash32(t * 3u) % 3000u);
-        V.eye_tx = (float)((int32_t)(hash32(t + 7u) % 33u) - 16);
-        V.eye_ty = (float)((int32_t)(hash32(t + 11u) % 11u) - 5);
-    }
-    V.eye_x += (V.eye_tx - V.eye_x) * 0.18f;
-    V.eye_y += (V.eye_ty - V.eye_y) * 0.18f;
+    uint32_t x, y, i;
+    float pk = 0.12f, k;
+    int32_t px = 60, py = 60;
     for (y = 0; y < VH; y++)
         for (x = 0; x < VW; x++) {
-            float nx = ((float)x - 60.0f) * (1.0f / 52.0f), ny = ((float)y - 60.0f) * (1.0f / 30.0f);
-            float lid = (1.0f - nx * nx) * open, ex = (float)x - 60.0f - V.eye_x, ey = (float)y - 60.0f - V.eye_y;
-            float d2 = ex * ex + ey * ey;
-            int32_t v = 52 - (int32_t)(fm_fabsf(ny) * 10.0f);
-            if (lid > 0.0f && fm_fabsf(ny) < lid) {
-                v = 196 - (int32_t)(nx * nx * 70.0f);
-                if (d2 < 17.0f * 17.0f)
-                    v = 96 + (int32_t)(fm_sqrtf(d2) * 2.2f) + (int32_t)((((uint32_t)(ex * 3.0f) ^ (uint32_t)(ey * 3.0f)) & 7u) * 3u);
-                if (d2 < 6.5f * 6.5f)
-                    v = 6;
-                {
-                    float hx = ex + 5.0f, hy = ey + 5.0f;
-                    if (hx * hx + hy * hy < 6.0f)
-                        v = 250;
+            int32_t dx = (int32_t)x - 60, dy = (int32_t)y - 60, r2 = dx * dx + dy * dy, v = 10;
+            if (r2 > 52 * 52 && r2 < 54 * 54)
+                v = 60;
+            if ((dx == 0 || dy == 0) && r2 < 52 * 52)
+                v = 34;
+            pic[y * VW + x] = (uint8_t)v;
+        }
+    for (i = 0; i < n; i++)
+        pk = fm_maxf(pk, fm_maxf(fm_fabsf(m[i]), fm_fabsf(sd[i]) * 1.5f));
+    k = 46.0f / pk;
+    for (i = 0; i < n; i++) {                          /* the trace, joined up */
+        uint32_t i1 = i + 1u < n ? i + 1u : i;
+        int32_t qx = 60 + (int32_t)((sd[i] + sd[i1]) * 0.5f * k * 1.5f), qy = 60 - (int32_t)((m[i] + m[i1]) * 0.5f * k), j, steps;
+        qx = qx < 1 ? 1 : qx > 118 ? 118 : qx;
+        qy = qy < 1 ? 1 : qy > 118 ? 118 : qy;
+        steps = (qx > px ? qx - px : px - qx) + (qy > py ? qy - py : py - qy) + 1;
+        if (!i)
+            steps = 1;
+        for (j = 0; j < steps; j++) {
+            int32_t ax = i ? px + (qx - px) * j / steps : qx, ay = i ? py + (qy - py) * j / steps : qy;
+            pic[(uint32_t)ay * VW + (uint32_t)ax] = 255;
+            pic[(uint32_t)ay * VW + (uint32_t)ax + 1u] = 255;           /* (two wide: it survives the feedback) */
+            pic[(uint32_t)(ay + 1) * VW + (uint32_t)ax] = 200;
+        }
+        px = qx;
+        py = qy;
+    }
+}
+
+/* the waterfall: a receiver's spectrum, the newest at the top, falling (60 bands, 80 Hz .. 10 kHz, Goertzel) */
+static void pic_waterfall(const volatile float *h, uint32_t n, uint32_t w, int fresh)
+{
+    uint32_t x, y, b;
+    static float coef[60], mag[60], win[512] PLAT_POOL;
+    static int ready;
+    float pk = 1e-6f;
+    if (n > 512u)
+        n = 512u;
+    if (!ready) {
+        for (x = 0; x < n; x++)
+            win[x] = 0.5f - 0.5f * fm_cosf(FM_TWO_PI * (float)x / (float)n);
+        for (b = 0; b < 60u; b++) {
+            float f = 80.0f * fm_exp2f((float)b * (6.966f / 59.0f));   /* 80 Hz .. 10 kHz, by octaves */
+            coef[b] = 2.0f * fm_cosf(FM_TWO_PI * f / 22050.0f);
+        }
+        ready = 1;
+    }
+    if (fresh)
+        for (x = 0; x < VW * VH; x++)
+            pic[x] = 8;
+    for (y = VH - 1u; y > 0u; y--)                     /* everything falls a row */
+        for (x = 0; x < VW; x++)
+            pic[y * VW + x] = pic[(y - 1u) * VW + x];
+    for (b = 0; b < 60u; b++) {
+        float s1 = 0.0f, s2 = 0.0f, c = coef[b];
+        uint32_t i;
+        for (i = 0; i < n; i++) {
+            float s0 = h[(w + i) & (n - 1u)] * win[i] + c * s1 - s2;
+            s2 = s1;
+            s1 = s0;
+        }
+        mag[b] = s1 * s1 + s2 * s2 - c * s1 * s2;
+        pk = fm_maxf(pk, mag[b]);
+    }
+    for (b = 0; b < 60u; b++) {                        /* 36 dB of range under the loudest band, the top end stretched */
+        float db = 10.0f * fm_log2f(mag[b] / pk + 1e-9f) * 0.30103f, u = fm_clampf(1.0f + db * (1.0f / 36.0f), 0.0f, 1.0f);
+        int32_t v = (int32_t)(255.0f * u * u);
+        pic[b * 2u] = pic[b * 2u + 1u] = (uint8_t)v;
+    }
+    for (x = 0; x < VW; x += 20u)                      /* (a faint scale) */
+        pic[x] = (uint8_t)(pic[x] | 70u);
+}
+
+/* a zone plate: rings that tighten outwards, slowly breathing; the screen's own pixels alias it into moire */
+static void pic_zone(uint32_t t)
+{
+    uint32_t x, y;
+    float k = 0.0011f + 0.0007f * fm_sin_turns((float)t * 0.00004f), ph = (float)t * 0.00025f;
+    float cx = 60.0f + 8.0f * fm_sin_turns((float)t * 0.000031f), cy = 60.0f + 6.0f * fm_sin_turns((float)t * 0.000023f + 0.25f);
+    for (y = 0; y < VH; y++) {
+        float dy = (float)y - cy;
+        for (x = 0; x < VW; x++) {
+            float dx = (float)x - cx;
+            pic[y * VW + x] = (uint8_t)(128 + (int32_t)(118.0f * fm_sin_turns(k * (dx * dx + dy * dy) - ph)));
+        }
+    }
+}
+
+static inline float atan2_turns(float y, float x)      /* atan2 in turns, -0.5 .. 0.5 (about 0.001 turn) */
+{
+    float ax = fm_fabsf(x), ay = fm_fabsf(y), mx = fm_maxf(ax, ay), a, s, r;
+    if (mx < 1e-9f)
+        return 0.0f;
+    a = fm_minf(ax, ay) / mx;
+    s = a * a;
+    r = ((-0.0464964749f * s + 0.15931422f) * s - 0.327622764f) * s * a + a;
+    if (ay > ax)
+        r = 1.57079637f - r;
+    if (x < 0.0f)
+        r = 3.14159265f - r;
+    if (y < 0.0f)
+        r = -r;
+    return r * (1.0f / FM_TWO_PI);
+}
+
+/* radar: a sweep with its afterglow, rings, and echoes that come and go with the packets on the air */
+static void pic_radar(uint32_t t, uint32_t bits, float level, uint32_t seed)
+{
+    uint32_t x, y, i;
+    float sweep = (float)(t % 3200u) * (1.0f / 3200.0f) - 0.5f, ta[12], tr[12];
+    for (i = 0; i < 12u; i++) {                        /* the targets: fixed for the channel, drifting a little */
+        uint32_t hh = hash32(seed * 977u + i * 7919u);
+        ta[i] = (float)(hh & 1023u) * (1.0f / 1024.0f) - 0.5f + (float)t * 0.0000012f * (float)((int32_t)(hh >> 28) - 8);
+        ta[i] -= fm_floorf(ta[i] + 0.5f);
+        tr[i] = (bits >> i & 1u) ? 10.0f + (float)((hh >> 10) % 44u) : -100.0f;
+    }
+    for (y = 0; y < VH; y++)
+        for (x = 0; x < VW; x++) {
+            float dx = (float)x - 59.5f, dy = (float)y - 59.5f, r2 = dx * dx + dy * dy, ang, d, r;
+            int32_t v = 6;
+            if (r2 > 55.5f * 55.5f) {
+                pic[y * VW + x] = (uint8_t)(r2 < 57.0f * 57.0f ? 70 : 4);
+                continue;
+            }
+            ang = atan2_turns(dy, dx);
+            d = sweep - ang;                           /* how long ago the sweep passed, in turns */
+            d -= fm_floorf(d);
+            {
+                float g = 1.0f - d;
+                g *= g;
+                g *= g;
+                v += (int32_t)(200.0f * g * g);
+            }
+            r = fm_sqrtf(r2);
+            if (fm_fabsf(r - 14.0f) < 0.5f || fm_fabsf(r - 28.0f) < 0.5f || fm_fabsf(r - 42.0f) < 0.5f ||
+                fm_fabsf(dx) < 0.5f || fm_fabsf(dy) < 0.5f)
+                v += 60;
+            if (r < 9.0f * level + 2.0f && (hash32(x * 131u + y * 977u + t / 40u) & 3u) == 0u)
+                v += 90;                               /* clutter near the middle, with the sound */
+            for (i = 0; i < 12u; i++)
+                if (fm_fabsf(r - tr[i]) < 1.6f) {      /* (the ring first: cheap) */
+                    float da = ang - ta[i];
+                    da -= fm_floorf(da + 0.5f);
+                    if (fm_fabsf(da) * r < 1.6f)
+                        v += (int32_t)(240.0f * (1.0f - d));
                 }
-                if (fm_fabsf(ny) > lid - 0.08f)
-                    v = 24;
-            } else if (lid > -0.1f && fm_fabsf(fm_fabsf(ny) - lid) < 0.07f)
-                v = 22;
             pic[y * VW + x] = (uint8_t)clamp255(v);
         }
 }
 
-static void pic_tracks(uint32_t t)
+/* the title card: DEAD AIR, by griv */
+static void pic_text(int32_t x, int32_t y, uint32_t s, const char *t, uint8_t v);
+static void pic_title(void)
 {
-    uint32_t x, y, p;
-    float phase = (float)(t % 100000u) * 0.0016f;
+    uint32_t x, y;
     for (y = 0; y < VH; y++)
         for (x = 0; x < VW; x++) {
-            int32_t v;
-            if (y < 44u)
-                v = 70 + (int32_t)y * 2;                   /* the sky, lighter to the horizon */
-            else {
-                float dy = (float)y - 43.0f, z = 30.0f / dy, half = dy * 0.78f, fx = (float)x - 60.0f;
-                float zz = z + phase, fr = zz - (float)(int32_t)zz;
-                v = 34 + (int32_t)(dy * 0.4f);
-                if (fm_fabsf(fx) < half && fr < 0.22f)    /* the sleepers, coming closer */
-                    v = 92;
-                if (fm_fabsf(fm_fabsf(fx) - half * 0.8f) < 0.6f + dy * 0.03f)   /* the rails */
-                    v = 225;
-            }
-            pic[y * VW + x] = (uint8_t)v;
+            int32_t dx = (int32_t)x - 60, dy = (int32_t)y - 60, r2 = dx * dx + dy * dy;
+            pic[y * VW + x] = (uint8_t)(r2 > 50 * 50 && r2 < 53 * 53 ? 150 : 6);
         }
-    for (p = 0; p < 4u; p++) {                         /* telegraph poles going past */
-        float z = (float)p * 2.5f + 2.5f - (phase * 0.5f - (float)(int32_t)(phase * 0.5f)) * 2.5f;
-        int32_t base = 43 + (int32_t)(30.0f / z), h = (int32_t)(90.0f / z), px = 60 + (int32_t)(60.0f / z);
-        int32_t j;
-        for (j = base - h; j < base; j++)
-            if (j >= 0 && j < (int32_t)VH && px >= 0 && px < (int32_t)VW) {
-                pic[(uint32_t)j * VW + (uint32_t)px] = 8;
-                if (px + 1 < (int32_t)VW)
-                    pic[(uint32_t)j * VW + (uint32_t)px + 1u] = 8;
-            }
-    }
+    pic_text(13, 42, 2, "DEAD AIR", 250);
+    for (x = 36; x < 84u; x++)
+        pic[61u * VW + x] = 120;
+    pic_text(39, 67, 1, "BY GRIV", 200);
 }
 
 /* ---------------------------------------------------------------- text --- */
@@ -307,6 +404,25 @@ static const uint8_t *glyph(char c)
     case '/': return GLYPH[40];
     case '%': return GLYPH[41];
     default: return 0;
+    }
+}
+
+static void pic_text(int32_t x, int32_t y, uint32_t sc, const char *t, uint8_t v)   /* into the 120 x 120 picture */
+{
+    for (; t && *t; t++) {
+        const uint8_t *g = glyph(*t);
+        uint32_t r, c, i, j;
+        if (g)
+            for (r = 0; r < 7u; r++)
+                for (c = 0; c < 5u; c++)
+                    if (g[r] >> (4u - c) & 1u)
+                        for (j = 0; j < sc; j++)
+                            for (i = 0; i < sc; i++) {
+                                int32_t px = x + (int32_t)(c * sc + i), py = y + (int32_t)(r * sc + j);
+                                if ((uint32_t)px < VW && (uint32_t)py < VH)
+                                    pic[(uint32_t)py * VW + (uint32_t)px] = v;
+                            }
+        x += (int32_t)(6u * sc);
     }
 }
 
@@ -401,41 +517,66 @@ void vid_frame(const vid_in_t *in)
     fdt = (float)dt * 0.001f;
 
     /* the picture for the channel (the still ones built once) */
-    switch (in->pic) {
-    case P_TESTCARD:
-        if (V.pic_built != (P_TESTCARD | in->pic_seed << 8))
-            pic_testcard();
-        V.pic_built = P_TESTCARD | in->pic_seed << 8;
-        break;
-    case P_BARS:
-        if (V.pic_built != (P_BARS | in->pic_seed << 8))
-            pic_bars(in->pic_seed);
-        V.pic_built = P_BARS | in->pic_seed << 8;
-        break;
-    case P_DATA:
-        pic_data(in->bits, t, in->pic_seed);
-        V.pic_built = P_DATA;
-        break;
-    case P_SCOPE:
-        pic_scope(in->scope, in->scope_n);
-        V.pic_built = P_SCOPE;
-        break;
-    case P_EYE:
-        pic_eye(t);
-        V.pic_built = P_EYE;
-        break;
-    case P_TRACKS:
-        pic_tracks(t);
-        V.pic_built = P_TRACKS;
-        break;
-    default:
-        V.pic_built = P_NONE;
-        break;
+    {
+        uint32_t want = in->title_card > 0.5f ? P_TITLE : in->pic, built = V.pic_built & 0xFFu;
+        switch (want) {
+        case P_TESTCARD:
+            if (V.pic_built != (P_TESTCARD | in->pic_seed << 8))
+                pic_testcard();
+            V.pic_built = P_TESTCARD | in->pic_seed << 8;
+            break;
+        case P_BARS:
+            if (V.pic_built != (P_BARS | in->pic_seed << 8))
+                pic_bars(in->pic_seed);
+            V.pic_built = P_BARS | in->pic_seed << 8;
+            break;
+        case P_TITLE:
+            if (built != P_TITLE)
+                pic_title();
+            V.pic_built = P_TITLE;
+            break;
+        case P_DATA:
+            pic_data(in->bits, t, in->pic_seed);
+            V.pic_built = P_DATA;
+            break;
+        case P_SCOPE:
+            pic_scope(in->scope, in->scope_n);
+            V.pic_built = P_SCOPE;
+            break;
+        case P_XY:
+            pic_xy(in->scope, in->scope_s, in->scope_n);
+            V.pic_built = P_XY;
+            break;
+        case P_WATERFALL:
+            pic_waterfall(in->hist, in->hist_n, in->hist_w, built != P_WATERFALL);
+            V.pic_built = P_WATERFALL;
+            break;
+        case P_ZONE:
+            pic_zone(t);
+            V.pic_built = P_ZONE;
+            break;
+        case P_RADAR:
+            pic_radar(t, in->bits, in->level, in->pic_seed);
+            V.pic_built = P_RADAR;
+            break;
+        default:
+            V.pic_built = P_NONE;
+            break;
+        }
     }
 
     /* the 120 x 120 field: ghost picture + coarse snow, fed back zoomed and rotated */
-    pv = in->pic == P_NONE ? 0.0f : 0.5f * clar * clar * (1.0f - in->burst);
+    pv = in->title_card > 0.5f ? 0.85f * (1.0f - 0.6f * in->burst)
+         : in->pic == P_NONE ? 0.0f : 0.5f * clar * clar * (1.0f - in->burst);
+    if (in->title_card <= 0.5f && (in->pic == P_SCOPE || in->pic == P_XY || in->pic == P_RADAR))
+        pv = fm_minf(0.85f, pv * 1.6f);              /* (thin lines on black: they need more to show) */
+    if (in->title_card <= 0.5f && in->pic == P_WATERFALL)
+        fbk *= 0.4f;                                  /* (the spectrum falls by itself: the loop only smears it) */
+    if (in->title_card <= 0.5f && in->pic == P_XY)
+        fbk *= 0.6f;                                  /* (a phosphor's trail, not a smear) */
     ns = fm_clampf(0.18f + 0.75f * in->snow + 0.6f * (1.0f - clar) + in->burst + 0.3f * in->static_lvl, 0.0f, 1.0f);
+    if (in->title_card > 0.5f)
+        ns = fm_clampf(0.22f + in->burst * 0.8f, 0.0f, 1.0f);
     z = 1.0f - 0.04f * in->feedback - 0.02f * in->level;
     a = in->feedback * (0.018f + 0.02f * fm_sin_turns((float)t * 0.00007f)) + in->degauss * 0.06f *
         fm_sin_turns((float)t * 0.0013f);

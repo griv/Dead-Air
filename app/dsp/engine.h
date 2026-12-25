@@ -48,7 +48,11 @@ typedef struct {
     volatile float burst;                /* 1 at a channel change, decaying */
     volatile float vlev[ENG_NVOICE];     /* each voice's level */
     volatile uint32_t bits;              /* the packet emitter's pattern now (the data picture) */
-    volatile float scope[ENG_SCOPE];     /* the last block, mono, every other sample */
+    volatile float scope[ENG_SCOPE];     /* the last block, mono (L + R) / 2, every other sample */
+    volatile float scope_s[ENG_SCOPE];   /* .. and its side (L - R) / 2: the X-Y picture */
+#define ENG_HIST 512u
+    volatile float hist[ENG_HIST];       /* the last 512 mono samples at 22 kHz (every other one), a ring: the waterfall */
+    volatile uint32_t hist_w;            /* where the next goes */
     volatile uint32_t blocks;            /* blocks rendered */
     volatile float peak;                 /* the largest |sample| since the screen last cleared it (before the limiter) */
 } eng_vis_t;

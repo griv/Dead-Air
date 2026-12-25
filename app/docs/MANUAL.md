@@ -1,5 +1,7 @@
 # DEAD AIR
 
+*by griv*
+
 An old television picking up things it shouldn't. Every channel has one **emitter**, a kind of electromagnetic
 noise, always on in the background as the **field**. The keys play up to five more of it, with velocity. Around it are
 static, crackle, feedback, glitches and a long, dark wash. Left alone it drifts and chatters; touched, it gets stranger.
@@ -26,10 +28,10 @@ tuned in, a ghost picture shows through the snow.
 | **SEQ** | Scan: the set channel-surfs by itself every few seconds |
 | **HOME** | Hide the text. Hold it about a second to show the load (CPU %, audio dropouts, pictures a second) |
 | **REC** | Degauss: a thump and a wobble |
-| **PLAY** | Power off and on. The picture collapses to a dot |
+| **PLAY** | Power off and on. Off, the picture collapses to a dot; on, the title card warms up, then the channel |
 | **OCT− / OCT+** | Octave, −2 to +2 |
 | **SAVE** | Store everything: every channel, the toggles, the octave. Hold it a second to restore the channel's factory settings |
-| **MASTER** | Volume |
+| **MASTER** | Volume, on a cube law: a quarter is −36 dB, half −18 dB |
 
 The knobs are endless and run 0–100; turn faster to move further. The text shows the channel, or one parameter and
 its bar, and fades after about two seconds.
@@ -46,13 +48,13 @@ so you can record the FM-1 over the cable.
 | 2 | MAINS | MAINS | oscilloscope |
 | 3 | TESTCARD | CARRIER | test card |
 | 4 | ROUTER | PACKET | data blocks |
-| 5 | HOWL | CARRIER, feedback near full | eye |
+| 5 | HOWL | CARRIER, feedback near full | X-Y scope (the stereo's figures) |
 | 6 | AURORA | AIR, a long wash | bars |
 | 7 | FRIDGE | WHINE | bars (reversed) |
 | 8 | SUBSTATION | WIRE, heavy crackle | oscilloscope |
-| 9 | LIFT | WHINE | rails |
-| 10 | LAST TRAIN | WIRE | rails |
-| 11 | PHONE | PACKET, at GSM's 217 Hz | eye |
+| 9 | LIFT | WHINE | waterfall (the sound's spectrum, falling) |
+| 10 | LAST TRAIN | WIRE | zone plate |
+| 11 | PHONE | PACKET, at GSM's 217 Hz | radar (echoes come and go with the packets) |
 | 12 | CLOSEDOWN | CARRIER | test card |
 
 **Emitters:**

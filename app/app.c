@@ -28,13 +28,13 @@ static const preset_t PRESETS[NCH] = {
     {"MAINS",      P_SCOPE,    {EM_MAINS,   0,  1000, {25, 75, 15, 30, 40, 30, 15,  8}}},
     {"TESTCARD",   P_TESTCARD, {EM_CARRIER, 0,  5000, {30, 55, 10, 40, 60, 10, 10,  5}}},
     {"ROUTER",     P_DATA,     {EM_PACKET,  0,  8800, {20, 65, 20, 30, 70, 15, 20, 35}}},
-    {"HOWL",       P_EYE,      {EM_CARRIER, 0,  2200, {30, 45, 88, 60, 50, 20, 35, 15}}},
+    {"HOWL",       P_XY,        {EM_CARRIER, 0,  2200, {30, 45, 88, 60, 50, 20, 35, 15}}},
     {"AURORA",     P_BARS,     {EM_AIR,     0,  1960, {45, 60, 35, 85, 30,  5, 60,  5}}},
     {"FRIDGE",     P_BARS,     {EM_WHINE,   0,  1200, {15, 60, 10, 25, 35, 10, 25,  5}}},
     {"SUBSTATION", P_SCOPE,    {EM_WIRE,    0,  1000, {30, 80, 30, 45, 45, 55, 20, 15}}},
-    {"LIFT",       P_TRACKS,   {EM_WHINE,   0,  3300, {25, 55, 25, 50, 50, 20, 40, 20}}},
-    {"LAST TRAIN", P_TRACKS,   {EM_WIRE,    0,   734, {35, 70, 40, 70, 35, 35, 45, 12}}},
-    {"PHONE",      P_EYE,      {EM_PACKET,  0,  2170, {25, 70, 15, 35, 60, 20, 15, 25}}},
+    {"LIFT",       P_WATERFALL, {EM_WHINE,   0,  3300, {25, 55, 25, 50, 50, 20, 40, 20}}},
+    {"LAST TRAIN", P_ZONE,      {EM_WIRE,    0,   734, {35, 70, 40, 70, 35, 35, 45, 12}}},
+    {"PHONE",      P_RADAR,     {EM_PACKET,  0,  2170, {25, 70, 15, 35, 60, 20, 15, 25}}},
     {"CLOSEDOWN",  P_TESTCARD, {EM_CARRIER, 0, 10000, {50, 45, 20, 75, 45, 15, 25, 10}}},
 };
 static const char *const EMIT_NAME[NEM] = {"MAINS", "WHINE", "PACKET", "WIRE", "AIR", "CARRIER"};
@@ -55,7 +55,7 @@ static uint8_t set_dirty;
 /* ------------------------------------------------------------ the engine --- */
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
-    eng_render(lr, n, (float)master_q12 * (1.0f / 4096.0f) * 8388607.0f * 0.98f);
+    eng_render(lr, n, (float)master_q12 * (1.0f / 4096.0f) * 8388607.0f * 0.5f);   /* (-6 dB: headroom for ears) */
 }
 
 void app_panic(void)
@@ -183,6 +183,7 @@ static struct {
     uint32_t frame;
     uint32_t home_t, diag_until, diag_shown;   /* HOME held: the load readout */
     uint32_t fps_t, fps_n, fps;
+    uint32_t title_until;                /* the title card shows until then (0: not now) */
 } ui;
 
 static void text_cpy(char *d, const char *s, uint32_t max)
@@ -325,8 +326,7 @@ void app_init(void)
     settings_load();
     engine_params();
     eng_ctl.fb_hz = eng_ctl.station_hz;
-    eng_ctl.power = 1;
-    ui.power = 1;
+    eng_ctl.power = 0;                   /* off: app_ui_init switches it on, with the title */
     eng_init();
 }
 
@@ -464,11 +464,11 @@ static void input(void)
             ui.deg_t = now | 1u;
             show("DEGAUSS", "", -1);
             break;
-        case B_PLAY:
+        case B_PLAY:                     /* off: the title collapses to a dot; on: the title, then the channel */
             ui.power = (uint8_t)!ui.power;
             eng_ctl.power = ui.power;
-            if (ui.power)
-                show_channel();
+            ui.title_until = ui.power ? now + 2600u : 0u;
+            ui.text_t = 0;
             break;
         case B_OCTDN:
         case B_OCTUP: {
@@ -598,7 +598,11 @@ static void draw(void)
     in.fb_energy = eng_vis.fb_energy;
     in.level = fm_minf(1.0f, eng_vis.level * 2.5f);
     in.scope = eng_vis.scope;
+    in.scope_s = eng_vis.scope_s;
     in.scope_n = ENG_SCOPE;
+    in.hist = eng_vis.hist;
+    in.hist_n = ENG_HIST;
+    in.hist_w = eng_vis.hist_w;
     in.glitch = eng_vis.glitch;
     in.glitch_seq = eng_vis.glitch_seq;
     in.glitch_amt = eng_vis.glitch_amt;
@@ -618,7 +622,8 @@ static void draw(void)
     in.value = ui.value;
     in.bar = ui.bar;
     in.tune = c->tune;
-    in.text_alpha = set.home || !ui.text_t || !ui.power ? 0.0f
+    in.title_card = !ui.power || ui.title_until ? 1.0f : 0.0f;
+    in.text_alpha = set.home || !ui.text_t || !ui.power || ui.title_until ? 0.0f
                     : age < 1600u ? 1.0f : age < 2200u ? (float)(2200u - age) * (1.0f / 600.0f) : 0.0f;
     if (ui.text_t && age >= 2200u)
         ui.text_t = 0;
@@ -631,19 +636,28 @@ static void draw(void)
     }
 }
 
+void app_splash(void) { lcd_fill(0, 0, 240, 240, C_BLACK); }
+
 void app_ui_init(void)
 {
     touch_on(1);
     vid_init();
     lcd_fill(0, 0, 240, 240, C_BLACK);
     ui.rng = 0x1234567u;
-    show_channel();
+    ui.power = 1;                        /* the tube warms: a thump, the picture opens on the title */
+    eng_ctl.power = 1;
+    ui.title_until = plat_ms() + 3000u;
 }
 
 void app_frame(void)
 {
     uint32_t now = plat_ms();
     input();
+    if (ui.title_until && (int32_t)(now - ui.title_until) >= 0) {   /* the title gives way: static, then the channel */
+        ui.title_until = 0;
+        eng_ctl.burst_seq++;
+        show_channel();
+    }
     ann_tick(now);
     lights();
     if (ui.diag_until && (int32_t)(ui.diag_until - now) > 0 && now - ui.diag_shown >= 500u) {
@@ -709,6 +723,8 @@ int app_expect(const char *what, int *got)
         *got = cur()->knob[atoi(what + 4) % NKNOB];
     else if (!strcmp(what, "level"))     /* the output's RMS, per mille */
         *got = (int)(eng_vis.level * 1000.0f);
+    else if (!strcmp(what, "title"))
+        *got = ui.title_until != 0;
     else if (!strcmp(what, "clarity"))
         *got = (int)(eng_vis.clarity * 100.0f);
     else

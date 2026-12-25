@@ -58,7 +58,8 @@ def main(paths):
         live = wdb[1:]
         flags = []
         name = Path(p).name
-        if name != "holds.wav" and len(live) and live.min() < -65:
+        # (holds.wav has the power off; emNN.wav are the emitters alone, nothing else: PACKET's gaps are silence)
+        if name != "holds.wav" and not name.startswith("em") and len(live) and live.min() < -65:
             flags.append("SILENT")
         if len(wdb) >= 12 and np.mean(w[-6:] ** 2) > 4 * np.mean(w[-12:-6] ** 2) and wdb[-6:].mean() > -30:
             flags.append("RUNAWAY")

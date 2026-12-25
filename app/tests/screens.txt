@@ -2,6 +2,9 @@
 master 4096
 wait 900
 shot boot.png
+wait 1300
+shot title.png
+wait 1200
 wait 300
 shot ch01_text.png
 wait 2600
@@ -120,9 +123,9 @@ shot power_b.png
 wait 1500
 shot power_off.png
 tap PLAY
-wait 250
+wait 700
 shot power_on.png
-wait 1500
+wait 3200
 tap HOME
 wait 50
 turn K2 2
