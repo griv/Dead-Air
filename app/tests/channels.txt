@@ -1,0 +1,194 @@
+# Every channel as a WAV: 5 s left alone, a chord at three velocities for 3 s, 3 s of tail.
+# tools/render.sh writes them; tools/analyse.py checks them.
+master 4096
+wait 800
+expect chan 1
+wav ch01.wav
+wait 5000
+key 2 down 40
+wait 40
+key 9 down 90
+wait 40
+key 14 down 127
+wait 3000
+key 2 up
+key 9 up
+key 14 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 2
+wav ch02.wav
+wait 5000
+key 2 down 40
+wait 40
+key 9 down 90
+wait 40
+key 14 down 127
+wait 3000
+key 2 up
+key 9 up
+key 14 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 3
+wav ch03.wav
+wait 5000
+key 2 down 40
+wait 40
+key 9 down 90
+wait 40
+key 14 down 127
+wait 3000
+key 2 up
+key 9 up
+key 14 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 4
+wav ch04.wav
+wait 5000
+key 2 down 40
+wait 40
+key 9 down 90
+wait 40
+key 14 down 127
+wait 3000
+key 2 up
+key 9 up
+key 14 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 5
+wav ch05.wav
+wait 5000
+key 2 down 40
+wait 40
+key 9 down 90
+wait 40
+key 14 down 127
+wait 3000
+key 2 up
+key 9 up
+key 14 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 6
+wav ch06.wav
+wait 5000
+key 2 down 40
+wait 40
+key 9 down 90
+wait 40
+key 14 down 127
+wait 3000
+key 2 up
+key 9 up
+key 14 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 7
+wav ch07.wav
+wait 5000
+key 2 down 40
+wait 40
+key 9 down 90
+wait 40
+key 14 down 127
+wait 3000
+key 2 up
+key 9 up
+key 14 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 8
+wav ch08.wav
+wait 5000
+key 2 down 40
+wait 40
+key 9 down 90
+wait 40
+key 14 down 127
+wait 3000
+key 2 up
+key 9 up
+key 14 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 9
+wav ch09.wav
+wait 5000
+key 2 down 40
+wait 40
+key 9 down 90
+wait 40
+key 14 down 127
+wait 3000
+key 2 up
+key 9 up
+key 14 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 10
+wav ch10.wav
+wait 5000
+key 2 down 40
+wait 40
+key 9 down 90
+wait 40
+key 14 down 127
+wait 3000
+key 2 up
+key 9 up
+key 14 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 11
+wav ch11.wav
+wait 5000
+key 2 down 40
+wait 40
+key 9 down 90
+wait 40
+key 14 down 127
+wait 3000
+key 2 up
+key 9 up
+key 14 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 12
+wav ch12.wav
+wait 5000
+key 2 down 40
+wait 40
+key 9 down 90
+wait 40
+key 14 down 127
+wait 3000
+key 2 up
+key 9 up
+key 14 up
+wait 3000
+wavstop

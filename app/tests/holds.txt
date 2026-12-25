@@ -1,0 +1,42 @@
+# The holds on TESTCARD (a clear tone): FX stutter, EDIT crush, ENV slip, GLO ring modulation; then REC's degauss,
+# PLAY off and on.
+master 4096
+wait 800
+turn PRESET 2
+wait 50
+expect chan 3
+turn K1 -60
+wait 300
+wav holds.wav
+key 7 down 100
+wait 1500
+press FX
+wait 1500
+expect glitch 1
+release FX
+wait 800
+press EDIT
+wait 1500
+expect glitch 4
+release EDIT
+wait 800
+press ENV
+wait 2500
+expect glitch 5
+release ENV
+wait 800
+press GLO
+wait 1500
+release GLO
+wait 800
+key 7 up
+wait 500
+tap REC
+wait 3000
+tap PLAY
+wait 1500
+expect power 0
+tap PLAY
+wait 3000
+expect power 1
+wavstop

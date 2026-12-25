@@ -1,18 +1,15 @@
 {
   "schema": 1,
-  "id": "template",
-  "name": "fm1-base",
-  "author": "Charles Vestal",
+  "id": "deadair",
+  "name": "DEAD AIR",
   "license": "MPL-2.0",
-  "tagline": "a starting point for FM-1 firmware",
-  "description": "The smallest complete firmware for the FM-1, made to be copied. The keys play a simple voice with velocity and pressure, your settings save, MIDI goes in and out over USB and Bluetooth and comes in over TRS, and it works with a screen reader.",
-  "tags": ["synth", "utility"],
-  "install": "https://charlesvestal.github.io/fm1-base/install/",
-  "site": "https://charlesvestal.github.io/fm1-base/",
-  "source": "https://github.com/charlesvestal/fm1-base",
+  "tagline": "a noise machine that picks up things it shouldn't",
+  "description": "An old television picking up things it shouldn't: mains buzz, power supply whine, data chatter, humming wires and carrier whistles, through static, feedback, glitches and a long dark wash. Twelve channels, each a different emitter; the keys play more of it with velocity, and the screen is live static that the sound breaks.",
+  "tags": ["synth", "experimental"],
   "hardware": {
     "models": ["FM-1"],
     "flash": ["856014", "B36014"],
-    "features": ["bluetooth-midi", "bluetooth-midi-devices", "usb-audio-in", "usb-audio-out", "velocity", "pressure", "screen-reader", "companion"]
-  }
+    "features": ["usb-audio-in", "usb-audio-out", "velocity", "pressure", "screen-reader"]
+  },
+  "credits": "Built on fm1-base and felucca-bsp."
 }

@@ -1,0 +1,28 @@
+# Feedback at full on HOWL with nothing else: one note in, then the loop alone. It should go on singing, and stay
+# below the limiter's ceiling (tools/analyse.py: no RUNAWAY).
+master 4096
+wait 800
+turn PRESET 4
+wait 50
+expect chan 5
+turn K1 -60
+turn K2 -60
+turn K3 60
+turn K4 -60
+tap SEL
+wait 30
+turn K2 -60
+turn K4 -60
+tap SEL
+wait 300
+expect knob2 100
+wav feedback.wav
+key 7 down 110
+wait 300
+key 7 up
+wait 6000
+key 14 down 110
+wait 300
+key 14 up
+wait 6000
+wavstop

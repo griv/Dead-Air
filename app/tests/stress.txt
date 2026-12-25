@@ -1,0 +1,373 @@
+# The worst cases: every channel with every knob at full, keys held, feedback at full; the holds; power; degauss.
+master 4096
+wait 800
+expect chan 1
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+expect knob2 100
+expect knob7 100
+wav max01.wav
+key 0 down 127
+key 4 down 127
+key 7 down 127
+key 12 down 127
+key 26 down 127
+wait 6000
+key 0 up
+key 4 up
+key 7 up
+key 12 up
+key 26 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 2
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+expect knob2 100
+expect knob7 100
+wav max02.wav
+key 0 down 127
+key 4 down 127
+key 7 down 127
+key 12 down 127
+key 26 down 127
+wait 6000
+key 0 up
+key 4 up
+key 7 up
+key 12 up
+key 26 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 3
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+expect knob2 100
+expect knob7 100
+wav max03.wav
+key 0 down 127
+key 4 down 127
+key 7 down 127
+key 12 down 127
+key 26 down 127
+wait 6000
+key 0 up
+key 4 up
+key 7 up
+key 12 up
+key 26 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 4
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+expect knob2 100
+expect knob7 100
+wav max04.wav
+key 0 down 127
+key 4 down 127
+key 7 down 127
+key 12 down 127
+key 26 down 127
+wait 6000
+key 0 up
+key 4 up
+key 7 up
+key 12 up
+key 26 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 5
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+expect knob2 100
+expect knob7 100
+wav max05.wav
+key 0 down 127
+key 4 down 127
+key 7 down 127
+key 12 down 127
+key 26 down 127
+wait 6000
+key 0 up
+key 4 up
+key 7 up
+key 12 up
+key 26 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 6
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+expect knob2 100
+expect knob7 100
+wav max06.wav
+key 0 down 127
+key 4 down 127
+key 7 down 127
+key 12 down 127
+key 26 down 127
+wait 6000
+key 0 up
+key 4 up
+key 7 up
+key 12 up
+key 26 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 7
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+expect knob2 100
+expect knob7 100
+wav max07.wav
+key 0 down 127
+key 4 down 127
+key 7 down 127
+key 12 down 127
+key 26 down 127
+wait 6000
+key 0 up
+key 4 up
+key 7 up
+key 12 up
+key 26 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 8
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+expect knob2 100
+expect knob7 100
+wav max08.wav
+key 0 down 127
+key 4 down 127
+key 7 down 127
+key 12 down 127
+key 26 down 127
+wait 6000
+key 0 up
+key 4 up
+key 7 up
+key 12 up
+key 26 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 9
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+expect knob2 100
+expect knob7 100
+wav max09.wav
+key 0 down 127
+key 4 down 127
+key 7 down 127
+key 12 down 127
+key 26 down 127
+wait 6000
+key 0 up
+key 4 up
+key 7 up
+key 12 up
+key 26 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 10
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+expect knob2 100
+expect knob7 100
+wav max10.wav
+key 0 down 127
+key 4 down 127
+key 7 down 127
+key 12 down 127
+key 26 down 127
+wait 6000
+key 0 up
+key 4 up
+key 7 up
+key 12 up
+key 26 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 11
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+expect knob2 100
+expect knob7 100
+wav max11.wav
+key 0 down 127
+key 4 down 127
+key 7 down 127
+key 12 down 127
+key 26 down 127
+wait 6000
+key 0 up
+key 4 up
+key 7 up
+key 12 up
+key 26 up
+wait 3000
+wavstop
+turn PRESET 1
+wait 50
+expect chan 12
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+turn K1 60
+turn K2 60
+turn K3 60
+turn K4 60
+tap SEL
+wait 30
+expect knob2 100
+expect knob7 100
+wav max12.wav
+key 0 down 127
+key 4 down 127
+key 7 down 127
+key 12 down 127
+key 26 down 127
+wait 6000
+key 0 up
+key 4 up
+key 7 up
+key 12 up
+key 26 up
+wait 3000
+wavstop
